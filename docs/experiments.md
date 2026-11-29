@@ -1,5 +1,7 @@
 # V2 P0/P1 protocol
 
+The H10 execution pilot is documented separately in [P2 protocol](p2-protocol.md); this file retains the P1 protocol.
+
 This pilot implements the approved independent direct-concat amendment; it is not V2 B4 and does not implement downstream B0–B6 yet.
 
 P0 preserves the dataset and IID lineage splits, builds H=1/10 indices and horizon-specific 3D/5D effect statistics. It hashes all source shards, splits and environment assets. Existing raw validation is reused; new adapter checks cover observations, boundaries, scaling and split identity. Derived caches are versioned and never overwrite originals.

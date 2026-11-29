@@ -1,5 +1,7 @@
 # P0/P1 direct-independent pilot — measured results
 
+这是P1阶段的历史报告；后续H10、GPU训练和任务接口诊断见 [P2结果](p2-results.md)。
+
 运行日期：2026-11-29。训练源码 `67f5018`（六个正式run均为clean）；评估源码 `fc2f7c6`。结果仅来自validation，未做test模型评估、下游任务训练或在线改进。
 
 用户批准的变体为两个独立direct-concat MLP，无共享encoder：Forward 21→256×3→18（141,842参数），Inverse 23→256×3→3（138,499参数）。不输入动作的参照仅训练同容量Forward，分配但不使用Inverse。
