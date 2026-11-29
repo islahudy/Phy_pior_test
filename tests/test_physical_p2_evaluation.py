@@ -65,3 +65,11 @@ def test_stop_early_is_not_success():
                           np.zeros((1, 10, 3)), np.ones(5), 3, ['g'], ['idle'], [invalid], [steps])
     assert not rows[0]['success']
     env.close()
+
+
+def test_stratified_samples_are_weighted_to_validation_population():
+    from physical_prior.physical_p2 import natural_success
+    rows = [{'stratum': 'contact', 'success': False}, {'stratum': 'idle', 'success': True}]
+    assert natural_success(rows, {'contact': 99, 'idle': 1}) == pytest.approx(.01)
+    with pytest.raises(ValueError, match='missing'):
+        natural_success(rows, {'contact': 99, 'idle': 1, 'approach': 5})

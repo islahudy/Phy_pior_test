@@ -1,4 +1,7 @@
 import numpy as np
+import json
+import h5py
+import pytest
 
 from test_dataset import real_dataset  # noqa: F401
 from test_physical_training import training_config
@@ -27,3 +30,16 @@ def test_independent_expert_bank_replay_and_continuous_diagnostic(real_dataset, 
     assert result['continuous']['episodes'] == 3
     assert result['continuous']['resets_per_episode'] == 1
     assert result['oracle'] is True
+
+
+def test_expert_rejects_actual_reset_seed_even_when_lineage_seed_differs(real_dataset, tmp_path):
+    from physical_prior.physical_expert import build_expert_bank
+    data = LearningData(real_dataset)
+    entry = data.episodes[0].entry
+    with h5py.File(real_dataset / entry['shard'], 'r+') as handle:
+        group = handle['episodes'][entry['episode_id']]
+        meta = json.loads(group.attrs['metadata'])
+        meta['initial_snapshot']['reset_seed'] = 900000
+        group.attrs['metadata'] = json.dumps(meta)
+    with pytest.raises(ValueError, match='reset seed overlaps'):
+        build_expert_bank(real_dataset, tmp_path / 'bad_bank', count=1, seed=900000)

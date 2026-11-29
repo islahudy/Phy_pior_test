@@ -14,7 +14,7 @@ if __name__ == '__main__':
     parser.add_argument('--bank', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--count', type=int, default=100)
-    parser.add_argument('--seed', type=int, default=700000)
+    parser.add_argument('--seed', type=int, default=900000)
     args = parser.parse_args()
     if args.mode == 'build':
         if args.dataset is None:

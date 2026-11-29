@@ -140,12 +140,53 @@ def summarize_execution(rows):
     return report
 
 
+def natural_success(rows, population_counts):
+    """Post-stratify balanced simulator samples to the original validation pool."""
+    total = sum(population_counts.values())
+    if not total:
+        raise ValueError('empty population')
+    value = 0.
+    for key, count in population_counts.items():
+        subset = [r['success'] for r in rows if r['stratum'] == key]
+        if count and not subset:
+            raise ValueError(f'missing sampled stratum {key}')
+        if count:
+            value += count / total * float(np.mean(subset))
+    return value
+
+
+def effect_coverage(rows):
+    """Counts and execution success in fixed physical/effect bins; no support claim."""
+    buckets = {}
+    for row in rows:
+        effect = np.asarray(row['target_effect'])
+        movement = np.linalg.norm(effect[:2])
+        keys = {'translation_mm': int(np.searchsorted([1, 5, 20], movement * 1000)),
+                'direction_octant': int(np.floor((np.arctan2(effect[1], effect[0]) + np.pi) / (np.pi / 4))) % 8 if movement > .001 else 'near_zero',
+                'rotation_abs_deg': int(np.searchsorted([1, 5, 15], abs(np.rad2deg(effect[2])))),
+                'rotation_sign': 'near_zero' if abs(effect[2]) <= np.deg2rad(1) else 'positive' if effect[2] > 0 else 'negative',
+                'eef_mm': int(np.searchsorted([2, 10, 30], np.linalg.norm(effect[3:]) * 1000))}
+        if 'physics' in row:
+            keys.update(mass_kg='[.1,.2)' if row['physics']['mass_kg'] < .2 else '[.2,.3]',
+                        friction='[.3,.6)' if row['physics']['friction'] < .6 else '[.6,.9]')
+        for name, key in keys.items():
+            buckets.setdefault(name, {}).setdefault(str(key), []).append(row)
+    result = {'boundaries': {'translation_mm': [1, 5, 20], 'rotation_abs_deg': [1, 5, 15],
+                             'eef_mm': [2, 10, 30], 'direction': 'octants from -pi, near_zero <=1mm'}}
+    for name, bins in buckets.items():
+        result[name] = {key: {'count': len(values), 'groups': len({r['group'] for r in values}),
+                             'success_rate': float(np.mean([r['success'] for r in values]))}
+                        for key, values in bins.items()}
+    return result
+
+
 def evaluate_chunks(checkpoint, output_dir, count_per_stratum=100, seed=0):
     model, saved, data, output = _setup(checkpoint, output_dir, 'inverse')
     horizon, dim = model.horizon, model.effect_dim
     indices = data.indices('val', horizon)
     all_batch = data.batch(indices, horizon)
     strata = reference_strata(all_batch)
+    population_counts = {str(k): int(np.sum(strata == k)) for k in np.unique(strata)}
     chosen = sample_strata(strata, count_per_stratum, seed)
     if not len(chosen):
         raise ValueError('no eligible validation windows')
@@ -159,7 +200,9 @@ def evaluate_chunks(checkpoint, output_dir, count_per_stratum=100, seed=0):
     report = {'split': 'val', 'oracle': True, 'horizon': horizon, 'effect_dim': dim,
               'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
               'data_fingerprint': data.fingerprint, 'evaluation_provenance': provenance(),
-              'seed': seed, 'count_per_stratum': count_per_stratum, 'stride': horizon,
+              'seed': seed, 'training_seed': saved['config']['seed'],
+              'count_per_stratum': count_per_stratum, 'stride': horizon,
+              'population_counts': population_counts, 'coverage': {},
               'tolerances': {'object_m': .005, 'yaw_deg': 5, 'eef_m': .01 if dim == 5 else None},
               'metrics': {}, 'scope': 'held-out achieved-effect oracle, not task success'}
     arrays = {'indices': indices, 'initial': batch['state'], 'target': batch['future'][:, -1],
@@ -181,6 +224,14 @@ def evaluate_chunks(checkpoint, output_dir, count_per_stratum=100, seed=0):
                 rows = execution_rows(batch['state'], batch['future'][:, -1], trajectories[:, -1], actions,
                                       batch['actions'], scale, dim, groups, strata, invalid, steps)
                 report['metrics'][method] = summarize_execution(rows)
+                report['metrics'][method]['natural_all'] = {
+                    'success_rate': natural_success(rows, population_counts),
+                    'population_windows': sum(population_counts.values()),
+                    'sampled_windows': len(rows), 'estimator': 'post-stratified by natural validation counts'}
+                for (ordinal, _), row in zip(indices, rows):
+                    physics = data.episodes[ordinal].metadata['physics']
+                    row['physics'] = {k: physics[k] for k in ('mass_kg', 'friction')}
+                report['coverage'][method] = effect_coverage(rows)
                 for index, row in zip(indices, rows):
                     log.write(json.dumps({'method': method, 'index': index.tolist(), **row}, allow_nan=False) + '\n')
                 arrays.update({f'{method}_states': trajectories, f'{method}_actions': actions,
@@ -242,7 +293,8 @@ def evaluate_interventions(checkpoint, output_dir, action_agnostic, count=100, h
     pool = ReplayPool(data)
     report = {'split': 'val', 'states': len(indices), 'alternatives': 5,
               'groups': len({data.episodes[o].entry['lineage_id'] for o, _ in indices}),
-              'seed': seed, 'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
+              'seed': seed, 'training_seed': saved['config']['seed'],
+              'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
               'reference_hash': sha256_file(action_agnostic), 'data_fingerprint': data.fingerprint,
               'evaluation_provenance': provenance(), 'metrics': {},
               'actions': 'recorded, zero, negated recorded, two uniform held bounded actions',

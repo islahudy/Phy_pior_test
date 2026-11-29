@@ -23,3 +23,10 @@ Base: `40b77e8`. Work on `feat/physical-v2-p2` in the current checkout.
 ## Review focus
 
 H-step supervision coverage, CPU/CUDA resume state, paired restoration and physics, early termination, 3D success semantics, evaluation/training separation, source-group counts, and honest incomplete/failed gate reporting.
+
+## Recorded pilot decisions before formal expert evaluation
+
+- Formal bank seed block900000 is disjoint from expert-development block700000 and physical-data actual reset seeds. Freeze centered world-x leftward6cm PI expert before opening this new bank; retain all100 resets and failures.
+- Expert and continuous oracle task diagnostic: final object position within5mm at160controlsteps. This is an explicitly narrower P2 diagnostic, not V2's later200-step/five-consecutive-frame1cm task protocol. H10 achieved-effect tolerances remain unchanged.
+- G2 overall success uses post-stratification to natural validation regime frequencies; raw balanced sample means remain descriptive. Sufficient-stratum rules unchanged.
+- All P2 training uses the same CUDA PyTorch2.7.1 environment; CPU evaluation retains P1 Torch2.9.1 and exact MuJoCo3.3.7/numpy2.2.6. P1/P2 comparisons do not claim backend-controlled numerical equivalence.

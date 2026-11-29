@@ -141,6 +141,7 @@ def evaluate_dynamics(checkpoint, output_dir, horizons=(1, 5, 10, 20), action_ag
         models['action_agnostic'] = reference
     output.mkdir(parents=True, exist_ok=False)
     report = {'split': 'val', 'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
+              'training_seed': saved['config']['seed'],
               'data_fingerprint': data.fingerprint, 'metrics': {}, 'evaluation_provenance': provenance(),
               'rollout': 'autoregressive; recorded actions; no future-state feedback',
               'aggregation': 'window-weighted descriptive metrics, not independent trials'}

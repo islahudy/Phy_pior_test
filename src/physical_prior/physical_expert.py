@@ -14,13 +14,13 @@ from physical_prior.collection import atomic_json
 from physical_prior.env import PlanarPushEnv
 from physical_prior.learning_data import LearningData
 from physical_prior.physical_evaluation import _setup, effect_between
-from physical_prior.physical_p2 import execute_chunk, execution_rows, summarize_execution, reference_strata
+from physical_prior.physical_p2 import execute_chunk, execution_rows, summarize_execution, reference_strata, effect_coverage
 from physical_prior.physical_training import provenance
 from physical_prior.policies import cartesian_action
 from physical_prior.validation import sha256_file
 
 
-def build_expert_bank(dataset, output_dir, count=100, seed=700000):
+def build_expert_bank(dataset, output_dir, count=100, seed=900000):
     """Independent new resets; no learned physical model or future-state policy input."""
     if count < 1:
         raise ValueError('positive episode count required')
@@ -35,6 +35,7 @@ def build_expert_bank(dataset, output_dir, count=100, seed=700000):
     rng = np.random.default_rng(seed)
     # Reusing a physical-training reset seed would break the expert independence claim.
     source_seeds = {e.metadata.get('seed') for e in data.episodes}
+    source_seeds.update(e.metadata['initial_snapshot'].get('reset_seed') for e in data.episodes)
     output.mkdir(parents=True, exist_ok=False)
     traces, commands, contacts, integrations, metas, lengths, goals = [], [], [], [], [], [], []
     began = time.perf_counter()
@@ -78,8 +79,6 @@ def build_expert_bank(dataset, output_dir, count=100, seed=700000):
                 else:
                     # Centered contact on the face normal; object goal is six cm inward.
                     target_tip = obj + .053 * normal
-                    tangent_error = target_tip - tip
-                    tangent_error -= normal * np.dot(tangent_error, normal)
                     if step < 20:
                         velocity = 5 * (target_tip - tip)
                     else:
@@ -135,6 +134,7 @@ def build_expert_bank(dataset, output_dir, count=100, seed=700000):
               'episodes_hash': sha256_file(output / 'episodes.json'),
               'policy_inputs': 'current object/EEF pose, joint angles and kinematic Jacobian, numeric goal; no hidden physics',
               'selection': 'all requested valid resets retained, including expert failures'}
+    report['task_success_definition'] = 'final object position within5mm at160steps; narrow P2 diagnostic, not V2 default200steps/five-frame1cm protocol'
     atomic_json(output / 'summary.json', report)
     return report
 
@@ -170,8 +170,9 @@ def evaluate_expert(checkpoint, bank_dir, output_dir):
     output.mkdir(parents=True, exist_ok=False)
     report = {'oracle': True, 'bank': str(bank), 'bank_hash': sha256_file(bank / 'summary.json'),
               'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
-              'horizon': horizon, 'effect_dim': dim, 'expert_task_success_rate': info['task_success_rate'],
-              'evaluation_provenance': provenance(), 'metrics': {},
+              'horizon': horizon, 'effect_dim': dim, 'training_seed': saved['config']['seed'],
+              'data_fingerprint': data.fingerprint, 'expert_task_success_rate': info['task_success_rate'],
+              'evaluation_provenance': provenance(), 'metrics': {}, 'coverage': {},
               'scope': 'independent L1 expert future effects; no learned task policy'}
     traces = {'indices': np.asarray(windows), 'desired_effect': desired, 'initial': initial, 'target': target}
     try:
@@ -192,6 +193,9 @@ def evaluate_expert(checkpoint, bank_dir, output_dir):
                 rows = execution_rows(initial, target, observed[:, -1], actions, reference_actions, scale,
                                       dim, groups, strata, invalid, lengths)
                 report['metrics'][method] = summarize_execution(rows)
+                for (i, _), row in zip(windows, rows):
+                    row['physics'] = {k: metas[i]['physics'][k] for k in ('mass_kg', 'friction')}
+                report['coverage'][method] = effect_coverage(rows)
                 for index, row in zip(windows, rows):
                     log.write(json.dumps({'method': method, 'index': list(index), **row}, allow_nan=False) + '\n')
                 traces.update({f'{method}_states': observed, f'{method}_actions': actions})
@@ -224,6 +228,7 @@ def evaluate_expert(checkpoint, bank_dir, output_dir):
             continuous.append(trajectory)
             continuous_actions.append(executed_actions)
         report['continuous'] = {'episodes': len(metas), 'resets_per_episode': 1,
+            'task_success_definition': info['task_success_definition'],
             'command_source': 'fixed reference H-step displacements (privileged), current observation to inverse',
             'task_success_rate': float(np.mean(successes)),
             'object_goal_rmse_m': float(np.sqrt(np.mean(np.square(errors)))),
