@@ -172,3 +172,15 @@ about yaw, with r=sqrt((width²+height²)/12). Object joint damping/armature are
 This is an explicitly recorded separable planar dry-friction approximation with
 directional bias, not exact 3D tabletop Coulomb friction. It is identical in D1,
 D2 and branches. Actual finger–object contact forces come from MuJoCo's solver.
+# V2 learning adapter
+
+`scripts/build_split_indices.py` provides a read-only adapter in `learning_data.py`.
+It assembles the existing18D observation from named fields, reads applied normalized actions,
+and derives3D/5D actual effects inside uninterrupted episodes. Snapshot contact is the
+current input; interval contact is used only for diagnostic strata. Invalid-state endings
+are excluded from the common learning pool; all valid no-contact/zero-motion data remain.
+H=1/10, dimension3/5 normalizers are fit separately on eligible training windows only.
+State rows and underlying transitions are deduplicated when fitting state/delta statistics.
+Current data require no additional H=1 exclusions. Derived artifacts and hashes live in
+`runs/physical_v2/p0/`; existing raw normalizers and episodes are not changed.
+See [reproduction commands](reproduce.md) and [model interfaces](models.md).
