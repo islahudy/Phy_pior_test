@@ -16,10 +16,13 @@ def training_config(root, derived):
                 validation_interval=2, gradient_clip=1., torch_threads=1, seed=0, overfit_samples=0)
 
 
-def test_resume_is_identical_and_outputs_are_exclusive(real_dataset, tmp_path):
+@pytest.mark.parametrize('horizon,dim,device', [(1, 5, 'cpu'), (10, 3, 'cpu'),
+    pytest.param(10, 5, 'cuda:0', marks=pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA unavailable'))])
+def test_resume_is_identical_and_outputs_are_exclusive(real_dataset, tmp_path, horizon, dim, device):
     derived = tmp_path / 'derived'
     LearningData(real_dataset).export(derived)
     config = training_config(real_dataset, derived)
+    config.update(horizon=horizon, effect_dim=dim, device=device)
     train_physical(config, tmp_path / 'full')
     shorter = {**config, 'max_steps': 2}
     train_physical(shorter, tmp_path / 'part')

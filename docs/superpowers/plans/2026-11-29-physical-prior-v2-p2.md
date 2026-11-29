@@ -1,0 +1,25 @@
+# P2 execution pilot
+
+Approved scope: independent direct-concat networks; existing V2 P2 and its execution gates.
+Base: `40b77e8`. Work on `feat/physical-v2-p2` in the current checkout.
+
+1. Extend inverse to H=10, D=3/5; forward remains one-step, supervised on every underlying window transition. Add explicit CPU/CUDA device support with reproducible resume and CPU-loadable checkpoints. Preserve P1 APIs and results.
+2. Add validation-only paired simulator intervention (100 starts × five alternatives, H=1/10) and H=10 achieved-effect execution (contact/approach/reposition/idle strata). Record complete trajectories, failures, source groups, and all action bounds. No evaluation data enter training.
+3. Establish an independent scripted L1 expert bank with held-out new resets, measured task success, and complete approach/push/retreat trajectories. Evaluate expert-effect windows and continuous replay of reference commands without state resets, explicitly privileged diagnostics. Do not claim a learned task policy or L2/L3 evidence.
+4. Run three training seeds and matched D=3/5 budgets; reuse the already validated P1 forward checkpoints for the initial intervention test. Run matched H=10 forward/action-agnostic models for final G1. Prefer a lightly occupied GPU if a short benchmark supports it.
+5. Aggregate G0–G3, coverage, continuous errors, success/failure rollout plots; write actual results and reproduction commands. Full tests and one independent final review.
+
+## Fixed protocol
+
+- H=10 means 0.5 s, 30 bounded actions, open-loop stride10; no shrinking-horizon reinterpretation.
+- Architecture: state18+effectD → 256×3 SiLU → 30 tanh; no encoder sharing.
+- AdamW 3e-4, weight decay1e-4, batch256,20k steps, validation every500, separate clipping1; seeds0/1/2.
+- Uniform eligible training windows. Each joint update processes 2560 underlying transitions and256 inverse windows. Normalizers remain train-only.
+- Effect tolerances remain object5mm/yaw5deg/EEF10mm; D3 ignores unspecified EEF in success. Report object-motion and EEF-motion subsets separately.
+- Reference categories: contact if any interval contact; otherwise approach if EEF-object distance decreases by>2mm; otherwise reposition if EEF moves>2mm; remaining idle. Gate categories need≥50 windows and≥10 source groups.
+- All gate iteration uses validation. Test split remains sealed. Task expert diagnostics are independent of physical training and explicitly oracle.
+- GPU work must not stop or alter other users' processes. Record selected GPU, CUDA/Torch versions and actual training time.
+
+## Review focus
+
+H-step supervision coverage, CPU/CUDA resume state, paired restoration and physics, early termination, 3D success semantics, evaluation/training separation, source-group counts, and honest incomplete/failed gate reporting.

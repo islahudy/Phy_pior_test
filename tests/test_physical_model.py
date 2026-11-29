@@ -62,8 +62,8 @@ def test_normalization_roundtrip_and_action_agnostic():
     b = model.forward_step(state, torch.ones(8, 3))
     torch.testing.assert_close(a['delta_continuous'], torch.full((8, 17), .02))
     torch.testing.assert_close(a['delta_continuous'], b['delta_continuous'])
-    with pytest.raises(ValueError, match='H=1'):
-        PhysicalModel({**stats, 'horizon': 10})
+    with pytest.raises(ValueError, match='horizon'):
+        PhysicalModel({**stats, 'horizon': 0})
 
 
 def test_exact_continuous_prediction_has_zero_loss():

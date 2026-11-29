@@ -13,8 +13,10 @@ def _mlp(input_dim, output_dim, width):
 class PhysicalModel(nn.Module):
     def __init__(self, normalizers, width=256, action_agnostic=False):
         super().__init__()
-        if normalizers['horizon'] != 1 or normalizers['effect_dim'] != 5:
-            raise ValueError('P1 supports H=1 and D=5 only')
+        self.horizon = normalizers['horizon']
+        self.effect_dim = normalizers['effect_dim']
+        if self.horizon not in (1, 10) or self.effect_dim not in (3, 5):
+            raise ValueError('supported horizon is 1 or 10 and effect_dim is 3 or 5')
         self.action_agnostic = bool(action_agnostic)
         self.width = width
         for key in ('state', 'delta', 'effect'):
@@ -24,7 +26,7 @@ class PhysicalModel(nn.Module):
                     raise ValueError('invalid normalization values')
                 self.register_buffer(f'{key}_{field}', value)
         self.forward_net = _mlp(21, 18, width)
-        self.inverse_net = _mlp(23, 3, width)
+        self.inverse_net = _mlp(18 + self.effect_dim, 3 * self.horizon, width)
 
     def normalize_state(self, state):
         return torch.cat(((state[..., :17] - self.state_mean) / self.state_scale, state[..., 17:18]), -1)
@@ -46,8 +48,14 @@ class PhysicalModel(nn.Module):
                           prediction['contact_logit'].sigmoid()), -1)
 
     def inverse_1(self, state, effect):
+        if self.horizon != 1:
+            raise ValueError('inverse_1 requires H=1')
+        return self.inverse_chunk(state, effect)[..., 0, :]
+
+    def inverse_chunk(self, state, effect):
         effect = (effect - self.effect_mean) / self.effect_scale
-        return self.inverse_net(torch.cat((self.normalize_state(state), effect), -1)).tanh()
+        raw = self.inverse_net(torch.cat((self.normalize_state(state), effect), -1)).tanh()
+        return raw.reshape(*state.shape[:-1], self.horizon, 3)
 
 
 def physical_losses(model, batch, objective='both'):
@@ -55,15 +63,17 @@ def physical_losses(model, batch, objective='both'):
         raise ValueError('unknown objective')
     losses = {}
     if objective != 'inverse':
-        prediction = model.forward_step(batch['state'], batch['actions'][:, 0])
-        target = batch['future'][:, 0, :17] - batch['state'][:, :17]
+        starts = torch.cat((batch['state'][:, None], batch['future'][:, :-1]), dim=1).reshape(-1, 18)
+        ends = batch['future'].reshape(-1, 18)
+        prediction = model.forward_step(starts, batch['actions'].reshape(-1, 3))
+        target = ends[:, :17] - starts[:, :17]
         residual = (prediction['delta_continuous'] - target) / model.delta_scale
         losses['robot'] = residual[:, :10].square().mean()
         losses['object'] = residual[:, 10:].square().mean()
         losses['contact'] = F.binary_cross_entropy_with_logits(
-            prediction['contact_logit'][:, 0], batch['future'][:, 0, 17])
+            prediction['contact_logit'][:, 0], ends[:, 17])
         losses['forward'] = losses['robot'] + losses['object'] + losses['contact']
     if objective != 'forward':
-        losses['inverse'] = F.mse_loss(model.inverse_1(batch['state'], batch['effect']), batch['actions'][:, 0])
+        losses['inverse'] = F.mse_loss(model.inverse_chunk(batch['state'], batch['effect']), batch['actions'])
     losses['total'] = sum(losses[k] for k in ('forward', 'inverse') if k in losses)
     return losses

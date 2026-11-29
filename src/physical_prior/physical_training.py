@@ -1,9 +1,10 @@
-"""Deterministic CPU training and independent checkpoint selection for P1."""
+"""Physical window training with independent selection and explicit CPU/CUDA devices."""
 
 from copy import deepcopy
 import hashlib
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import platform
 import random
@@ -31,8 +32,8 @@ def model_from_checkpoint(path):
     return model.eval(), saved
 
 
-def tensors(batch):
-    return {k: torch.from_numpy(v) for k, v in batch.items()}
+def tensors(batch, device='cpu'):
+    return {k: torch.from_numpy(v).to(device) for k, v in batch.items()}
 
 
 @torch.inference_mode()
@@ -50,15 +51,20 @@ def evaluate_losses(model, batch, objective, batch_size=1024):
     return {k: v / count for k, v in totals.items()}
 
 
-def provenance():
+def provenance(device='cpu'):
     root = Path(__file__).resolve().parents[2]
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=root, text=True).strip()
     sources = [*sorted((root / 'src').rglob('*.py')), *sorted((root / 'scripts').glob('*.py'))]
-    return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain')),
+    result = {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain')),
             'source_hashes': {str(p.relative_to(root)): sha256_file(p) for p in sources},
             'versions': {p: importlib.metadata.version(p) for p in ('torch', 'numpy', 'mujoco', 'h5py')},
-            'python': platform.python_version(), 'platform': platform.platform(), 'device': 'cpu'}
+            'python': platform.python_version(), 'platform': platform.platform(), 'device': str(device)}
+    if torch.device(device).type == 'cuda':
+        result.update(cuda_version=torch.version.cuda, gpu_name=torch.cuda.get_device_name(device),
+                      cuda_visible_devices=os.environ.get('CUDA_VISIBLE_DEVICES'),
+                      gpu_properties=str(torch.cuda.get_device_properties(device)))
+    return result
 
 
 def _save(path, payload):
@@ -69,8 +75,17 @@ def _save(path, payload):
 
 def train_physical(config, output_dir, resume=None):
     config = deepcopy(config)
-    if config['horizon'] != 1 or config['effect_dim'] != 5 or config['variant'] != 'direct_independent':
-        raise ValueError('P1 requires direct_independent H=1 D=5')
+    horizon, dim = config['horizon'], config['effect_dim']
+    if horizon not in (1, 10) or dim not in (3, 5) or config['variant'] != 'direct_independent':
+        raise ValueError('requires direct_independent H=1/10 D=3/5')
+    device = torch.device(config.get('device', 'cpu'))
+    if device.type not in ('cpu', 'cuda'):
+        raise ValueError('device must be cpu or cuda')
+    if device.type == 'cuda':
+        os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+        if not torch.cuda.is_available():
+            raise ValueError('CUDA requested but unavailable; choose CPU explicitly')
+        torch.cuda.set_device(device)
     if config['objective'] not in ('both', 'forward', 'inverse'):
         raise ValueError('unknown objective')
     if config['action_agnostic'] and config['objective'] != 'forward':
@@ -98,12 +113,12 @@ def train_physical(config, output_dir, resume=None):
     torch.manual_seed(config['seed'])
     data = LearningData(config['dataset'])
     data.verify_export(config['derived'])
-    norms = json.loads((Path(config['derived']) / 'normalizers_h1_d5.json').read_text())
-    indices = data.indices('train', 1)
+    norms = json.loads((Path(config['derived']) / f'normalizers_h{horizon}_d{dim}.json').read_text())
+    indices = data.indices('train', horizon)
     expected = hashlib.sha256(indices.tobytes()).hexdigest()
     if norms['fingerprint'] != data.fingerprint or norms['split'] != 'train' or norms['train_indices_sha256'] != expected:
         raise ValueError('normalizer provenance mismatch')
-    train_np = data.batch(indices)
+    train_np = data.batch(indices, horizon, dim)
     subset = np.arange(len(indices))
     if config['overfit_samples']:
         n = min(config['overfit_samples'], len(indices))
@@ -114,12 +129,12 @@ def train_physical(config, output_dir, resume=None):
                     *rng.permutation(free)[:min(n - n // 2, len(free))]]
         remaining = np.setdiff1d(subset, selected)
         subset = np.asarray([*selected, *rng.permutation(remaining)[:n - len(selected)]], dtype=np.int64)
-    train = tensors({k: v[subset] for k, v in train_np.items()})
-    val_indices = data.indices('val', 1)
-    validation = tensors(data.batch(val_indices))
+    train = tensors({k: v[subset] for k, v in train_np.items()}, device)
+    val_indices = data.indices('val', horizon)
+    validation = tensors(data.batch(val_indices, horizon, dim), device)
     if not len(train['state']) or not len(validation['state']):
         raise ValueError('training and validation must be nonempty')
-    model = PhysicalModel(norms, config['width'], config['action_agnostic'])
+    model = PhysicalModel(norms, config['width'], config['action_agnostic']).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config['learning_rate'], weight_decay=config['weight_decay'])
     sampler = torch.Generator().manual_seed(config['seed'] + 1000)
     start_step, best, best_states = 0, {}, {}
@@ -132,9 +147,11 @@ def train_physical(config, output_dir, resume=None):
         np.random.set_state(saved['rng']['numpy'])
         torch.set_rng_state(saved['rng']['torch'])
         sampler.set_state(saved['rng']['sampler'])
+        if device.type == 'cuda':
+            torch.cuda.set_rng_state(saved['rng']['cuda'], device)
         start_step, best, best_states = saved['step'], saved['best'], saved['best_states']
     output.mkdir(parents=True, exist_ok=False)
-    run_provenance = provenance()
+    run_provenance = provenance(device)
     run_provenance.update(data_hashes=data.hashes, train_windows=len(train['state']), val_windows=len(val_indices),
                           parameters={k: sum(p.numel() for p in net.parameters())
                                       for k, net in [('forward', model.forward_net), ('inverse', model.inverse_net)]},
@@ -151,7 +168,8 @@ def train_physical(config, output_dir, resume=None):
         return {'model': model.state_dict(), 'optimizer': optimizer.state_dict(), 'step': step,
                 'normalizers': norms, 'config': config, 'data_fingerprint': data.fingerprint,
                 'rng': {'python': random.getstate(), 'numpy': np.random.get_state(),
-                        'torch': torch.get_rng_state(), 'sampler': sampler.get_state()},
+                        'torch': torch.get_rng_state(), 'sampler': sampler.get_state(),
+                        'cuda': torch.cuda.get_rng_state(device) if device.type == 'cuda' else None},
                 'best': best, 'best_states': best_states, 'provenance': run_provenance}
 
     def validate(step, train_losses=None):
@@ -159,6 +177,7 @@ def train_physical(config, output_dir, resume=None):
         if not np.isfinite(list(values.values())).all():
             raise FloatingPointError('nonfinite validation loss')
         row = {'step': step, 'sampled_windows': step * config['batch_size'],
+               'forward_transition_exposures': step * config['batch_size'] * horizon if objective != 'inverse' else 0,
                'seconds': time.perf_counter() - began, 'validation': values}
         if train_losses is not None:
             row['train_batch'] = train_losses
@@ -177,6 +196,7 @@ def train_physical(config, output_dir, resume=None):
     for step in range(start_step + 1, config['max_steps'] + 1):
         model.train()
         chosen = torch.randint(len(train['state']), (config['batch_size'],), generator=sampler)
+        chosen = chosen.to(device)
         batch = {k: v[chosen] for k, v in train.items()}
         optimizer.zero_grad(set_to_none=True)
         losses = physical_losses(model, batch, objective)
@@ -200,5 +220,6 @@ def train_physical(config, output_dir, resume=None):
     atomic_json(output / 'summary.json', {'best': best, 'steps': config['max_steps'],
                 'seconds': time.perf_counter() - began, 'sampled_windows': config['max_steps'] * config['batch_size'],
                 'train_windows': len(train['state']), 'validation_windows': len(val_indices),
-                'phase': 'overfit' if config['overfit_samples'] else 'P1_validation_pilot'})
+                'forward_transition_exposures': config['max_steps'] * config['batch_size'] * horizon if objective != 'inverse' else 0,
+                'phase': 'overfit' if config['overfit_samples'] else f'P{1 if horizon == 1 else 2}_validation_pilot'})
     return output / 'last.pt'
