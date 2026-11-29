@@ -37,10 +37,11 @@ class RandomMotor:
 
 
 class ContactExploration:
-    def __init__(self, config, seed):
+    def __init__(self, config, seed, direction_index=None):
         self.config = config
         self.seed = int(seed)
         self.rng = np.random.default_rng(seed)
+        self.direction_index = direction_index
         self.metadata = {'type': 'contact_exploration', 'seed': self.seed}
 
     def reset_environment(self, env):
@@ -52,9 +53,14 @@ class ContactExploration:
         local_tangent = np.array([-local_normal[1], local_normal[0]])
         half_normal = .04 if face < 2 else .025
         half_tangent = .025 if face < 2 else .04
+        strata = self.config['direction_strata']
+        direction_bin = int(self.rng.integers(strata)) if self.direction_index is None else self.direction_index % strata
+        inward_angle = (direction_bin + .5) * 2 * np.pi / strata + self.rng.uniform(-.25, .25) * 2 * np.pi / strata
+        yaw = inward_angle + np.pi - np.arctan2(local_normal[1], local_normal[0])
+        yaw = (yaw + np.pi) % (2 * np.pi) - np.pi
         for attempt in range(100):
             pose = np.array([self.rng.uniform(-.06, .10), self.rng.uniform(-.12, .12),
-                             self.rng.uniform(-np.pi, np.pi)])
+                             yaw])
             c, s = np.cos(pose[2]), np.sin(pose[2])
             rotation = np.array([[c, -s], [s, c]])
             self.normal = rotation @ local_normal
@@ -86,6 +92,7 @@ class ContactExploration:
         self.interaction_steps = int(self.rng.integers(self.config['interaction_steps'][0],
                                                       self.config['interaction_steps'][1] + 1))
         self.metadata.update(face=face, surface_offset_m=float(offset), initial_gap_m=float(gap),
+                             direction_stratum=direction_bin, num_direction_strata=strata,
                              sampled_pose=pose.tolist(), surface_world=surface.tolist(),
                              normal_world=self.normal.tolist(), interaction=interaction,
                              velocity_world=self.velocity.tolist(), interaction_steps=self.interaction_steps,

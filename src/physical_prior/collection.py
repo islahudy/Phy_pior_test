@@ -176,7 +176,7 @@ def collect_dataset(config_path, output, budget, *, require_clean=True, smoke_da
                     policy = RandomMotor(config['collection'], seed + 17)
                     capture = False
                 else:
-                    policy = ContactExploration(config['collection'], seed + 17)
+                    policy = ContactExploration(config['collection'], seed + 17, direction_index=d2_number)
                     policy.reset_environment(env)
                     capture = d2_number % config['collection']['branch_every_d2'] == 0
                     d2_number += 1

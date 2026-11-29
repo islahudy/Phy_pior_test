@@ -78,3 +78,14 @@ def test_no_scaling_without_verified_smoke(tmp_path):
     with pytest.raises(ValueError, match='smoke-dataset'):
         collect_dataset('configs/collection.yaml', tmp_path / 'pilot', 100000, require_clean=False)
     assert not (tmp_path / 'pilot').exists()
+
+
+def test_contact_approaches_stratify_world_directions_without_task_goals():
+    env = PlanarPushEnv()
+    seen = []
+    for index in range(8):
+        policy = ContactExploration(config(), 42 + index, direction_index=index)
+        policy.reset_environment(env)
+        angle = np.arctan2(-policy.normal[1], -policy.normal[0]) % (2 * np.pi)
+        seen.append(int(angle / (2 * np.pi) * 8))
+    assert seen == list(range(8))

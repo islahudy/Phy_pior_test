@@ -111,6 +111,10 @@ including zero actions and stopping commands into joint limits. D2 samples all
 four rectangle faces, off-center points, object orientations and physical
 parameters; it uses damped-Jacobian approach then inward/oblique, tangential or
 retreat motion. No downstream target pose or semantic task is supplied.
+After the first smoke failed direction coverage, world approach normals are
+stratified into eight angular bins (jitter within bins), independently of any
+downstream goal. Calibrated interaction speed is 0.04–0.07 m/s with a 0.09 m/s
+Cartesian cap. No coverage threshold was relaxed; failed smoke data is retained.
 
 Every tenth D2 root (including the first) saves state after 30 steps, then makes
 three 20-step branches with distinct Cartesian motion directions. The root and
