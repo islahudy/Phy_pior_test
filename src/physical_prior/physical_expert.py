@@ -20,17 +20,17 @@ from physical_prior.policies import cartesian_action
 from physical_prior.validation import sha256_file
 
 
-def build_expert_bank(dataset, output_dir, count=100, seed=900000):
+def build_expert_bank(dataset, output_dir, count=100, seed=900000, max_steps=160):
     """Independent new resets; no learned physical model or future-state policy input."""
-    if count < 1:
-        raise ValueError('positive episode count required')
+    if count < 1 or max_steps < 10:
+        raise ValueError('positive episode count and at least ten steps required')
     output = Path(output_dir)
     if output.exists():
         raise FileExistsError(output)
     data = LearningData(dataset)
     config = yaml.safe_load((data.root / 'environment/config.yaml').read_text())
     config = deepcopy(config.get('environment', config))
-    config['max_episode_steps'] = 160
+    config['max_episode_steps'] = max_steps
     env = PlanarPushEnv(config=config, model_path=str(data.root / 'environment/scene.xml'))
     rng = np.random.default_rng(seed)
     # Reusing a physical-training reset seed would break the expert independence claim.
@@ -68,7 +68,7 @@ def build_expert_bank(dataset, output_dir, count=100, seed=900000):
             reached_at = None
             integral = np.zeros(2)
             bad = False
-            for step in range(160):
+            for step in range(max_steps):
                 observation = env._observation()
                 obj, tip = observation[10:12], observation[6:8]
                 distance = float(np.linalg.norm(goal - obj))
@@ -104,7 +104,7 @@ def build_expert_bank(dataset, output_dir, count=100, seed=900000):
             meta.update(executed_steps=length, invalid=bad, reached_at=reached_at,
                         final_error_m=float(np.linalg.norm(states[-1][10:12] - goal)),
                         task_success=bool(not bad and np.linalg.norm(states[-1][10:12] - goal) <= .005))
-            while len(actions) < 160:
+            while len(actions) < max_steps:
                 actions.append(np.zeros(3, np.float32))
                 touching.append(False)
                 states.append(states[-1].copy())
@@ -134,7 +134,7 @@ def build_expert_bank(dataset, output_dir, count=100, seed=900000):
               'episodes_hash': sha256_file(output / 'episodes.json'),
               'policy_inputs': 'current object/EEF pose, joint angles and kinematic Jacobian, numeric goal; no hidden physics',
               'selection': 'all requested valid resets retained, including expert failures'}
-    report['task_success_definition'] = 'final object position within5mm at160steps; narrow P2 diagnostic, not V2 default200steps/five-frame1cm protocol'
+    report['task_success_definition'] = f'final object position within5mm at{max_steps}steps; expert final-position diagnostic, not five-frame1cm protocol'
     atomic_json(output / 'summary.json', report)
     return report
 
