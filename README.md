@@ -19,6 +19,8 @@ UV_CACHE_DIR=.cache/uv uv sync --locked
 大于 1k 的采集命令必须提供通过验证的 `--smoke-dataset`；输出目录不得已经存在。
 
 数据根目录：`/nas/users/xxxiang/data/physical_prior/datasets/`。
+已完成并验证的 100k 数据集：`physical_interaction_v1_20261129/`。
+实测数据规模、覆盖、回放与失败样本统计见 [运行报告](docs/data-run-report.md)。
 进展与实际运行记录见 [docs/progress.md](docs/progress.md)。
 物理模型与近似见 [docs/environment.md](docs/environment.md)。
 实验背景见 [PHYSICAL_PRIOR_EXPERIMENT.md](PHYSICAL_PRIOR_EXPERIMENT.md)。

@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-11-29 — 100k 数据集完成并通过验证
+
+- 数据位置：`/nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129`。
+- 100,000 transitions（D1 20k、D2 80k），1,183 episodes，12 HDF5 shards，988,210 子步接触事件。
+- 采集 529.72 s，188.78 transitions/s；最终约 233.26 MB（222.45 MiB）。
+- 全部预设覆盖门槛通过：D2 contact=51.351%、nontrivial 10-step=38.063%、方向 8/8。
+- 全部 episode 的 schema/时序/力变换/冲量/metadata/split 验证通过；24 段随机初始/中间快照回放通过。
+- 逐 episode 审计完成；NaN/Inf/无效力记录均为 0，141 个无接触 episode 和 393 个近零位移 episode 被保留。
+- 76 个反事实组起点和物理参数完全一致；70 组观察到不同动作引起不同响应。
+- 最新完整测试 69 passed。生成代码为 `4ca905e`，派生审计代码为 `ac81870`，均已提交。
+- 完整数字、局限和证据见 [data-run-report.md](data-run-report.md)。本任务结束于数据采集，不启动训练。
+
 ## 2026-11-29 — 校准烟测通过，100k 正式采集启动
 
 - 冻结源码 `4ca905eee897c7de1557ee60e284be84675a4b71`。

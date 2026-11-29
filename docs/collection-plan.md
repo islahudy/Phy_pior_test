@@ -74,8 +74,8 @@ Record actual resistance values and distinguish geometric table touch from load.
 - [x] D1 correlated actions, D2 sampled faces/offsets/directions, branch lineage.
 - [x] Initialize/commit code; lock h5py; run 1k smoke in a new NAS directory.
 - [x] Validate shape/time/force/replay/splits; inspect real coverage plots.
-- [ ] Freeze config/gates; commit; collect exactly 100k transitions (20/80 D1/D2).
-- [ ] Final validation, statistics, train-only normalization and representative plots.
+- [x] Freeze config/gates; commit; collect exactly 100k transitions (20/80 D1/D2).
+- [x] Final validation, statistics, train-only normalization and representative plots.
 
 Coverage gates fixed before smoke: D2 interval contact >=0.20; D2 10-step
 nontrivial motion >=0.20 (>0.005 m or >3 degrees); both yaw signs and >=3
