@@ -148,7 +148,10 @@ def evaluate_expert(checkpoint, bank_dir, output_dir):
             or info['trajectories_hash'] != sha256_file(bank / 'trajectories.npz')
             or info['episodes_hash'] != sha256_file(bank / 'episodes.json')):
         raise ValueError('expert bank provenance mismatch')
-    arrays = np.load(bank / 'trajectories.npz')
+    # NpzFile getters decompress an entire member on each access. Materialize
+    # the immutable bank once before iterating over thousands of snapshots.
+    with np.load(bank / 'trajectories.npz') as archive:
+        arrays = {key: archive[key] for key in archive.files}
     metas = json.loads((bank / 'episodes.json').read_text())
     horizon, dim = model.horizon, model.effect_dim
     windows = [(i, t) for i, length in enumerate(arrays['lengths']) for t in range(0, int(length) - horizon + 1, horizon)]
