@@ -2,7 +2,8 @@
 
 当前按 [DATA_COLLECTION_SPEC.md](DATA_COLLECTION_SPEC.md) 收集物理交互数据：
 三关节平面臂、圆形指尖、严格 x/y/yaw 矩形物体，20 Hz 控制、2 ms 物理步长。
-本阶段只收集数据，不训练模型。
+数据采集已完成；现已实现并运行 V2 的 P0＋P1 独立 direct-concat 物理学习 pilot。
+网络与结果见 [模型说明](docs/models.md)、[实测结果](docs/results.md)，命令见 [复现指南](docs/reproduce.md)。
 
 ```bash
 UV_CACHE_DIR=.cache/uv uv sync --locked

@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-11-29 — V2 P0/P1 独立 concat 实现与三种子 pilot
+
+- 按用户修订采用两个独立MLP：Forward输入21维、Inverse输入23维；共享encoder留作后续实验。
+- 原始数据只读复用，80,780训练transitions；增加同源/seed/reset/轨迹划分、冻结索引与训练归一化校验。
+- 实现可恢复训练、分网络checkpoint选择、前向1/5/10/20步评估、单步oracle仿真执行、三seed汇总与绘图。
+- 正式训练 `67f5018`，评估 `fc2f7c6`；3个独立网络run及3个action-agnostic参照各20k更新完成。
+- 接触验证窗口：Forward单步物体位置RMSE 0.262±0.002mm，action-agnostic 0.307±0.002mm；Inverse仿真位置RMSE 0.289±0.042mm，零动作0.667mm。
+- 单步默认容差成功率偏宽（零动作总体95%），未据此宣称G1–G3或下游迁移通过。
+- 97项测试通过，2条既有Gym提示；独立代码审查发现均已回归修正。
+- 详细证据见 [results.md](results.md)；原始数据无修改，P2及下游尚未启动。
+
 ## 2026-11-29 — 数据说明与逐条可视化
 
 - 新增 [dataset-guide.md](dataset-guide.md)，核对正式数据的 17 个语义状态标量、18 维 observation、64 维 integration snapshot，说明字段、时间对齐、随机化、分支相关性与物理近似。
