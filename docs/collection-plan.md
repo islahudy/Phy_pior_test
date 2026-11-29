@@ -68,12 +68,12 @@ Record actual resistance values and distinguish geometric table touch from load.
 
 ## Execution / acceptance
 
-- [ ] Environment/contact tests incl swapped geom order, planarity, random reset,
+- [x] Environment/contact tests incl swapped geom order, planarity, random reset,
   clipping, known push force sign, friction dissipation, intermediate restore.
-- [ ] Atomic HDF5 writer, schema validator and replay; negative corruption tests.
-- [ ] D1 correlated actions, D2 sampled faces/offsets/directions, branch lineage.
-- [ ] Initialize/commit code; lock h5py; run 1k smoke in a new NAS directory.
-- [ ] Validate shape/time/force/replay/splits; inspect real coverage plots.
+- [x] Atomic HDF5 writer, schema validator and replay; negative corruption tests.
+- [x] D1 correlated actions, D2 sampled faces/offsets/directions, branch lineage.
+- [x] Initialize/commit code; lock h5py; run 1k smoke in a new NAS directory.
+- [x] Validate shape/time/force/replay/splits; inspect real coverage plots.
 - [ ] Freeze config/gates; commit; collect exactly 100k transitions (20/80 D1/D2).
 - [ ] Final validation, statistics, train-only normalization and representative plots.
 

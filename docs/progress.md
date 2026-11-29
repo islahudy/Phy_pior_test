@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-11-29 — 校准烟测通过，100k 正式采集启动
+
+- 冻结源码 `4ca905eee897c7de1557ee60e284be84675a4b71`。
+- 通过的烟测：`/nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129_calibrated`。
+- 1,000 transitions，13 episodes，9,639 个子步接触事件，采集约 7.04 s。
+- D2 contact fraction=0.48625，nontrivial 10-step fraction=0.46362，方向覆盖 7/8。
+- 全部门槛、schema、分支/split、模型元数据和 24 段回放通过。
+  最大位置误差 7.45e-9 m，yaw/joint 误差不超过 1.19e-7 rad。
+- 已启动精确 100,000 transitions（20,000 D1 + 80,000 D2）：
+  `/nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129`。
+- 当前范围仅数据采集和验证；PPO、Flow Matching、任务专家和训练均未启动。
+
 ## 2026-11-29 — 首轮正式 1k 烟测，覆盖未通过，停止扩量
 
 - Commit `d2b7336`；路径 `/nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129`。
@@ -53,16 +65,16 @@
 - 脚本内部计时约 4.37 秒（不含模块导入），环境约 971 MB，缓存约 25 MB。
 - 输出见 `runs/environment_smoke/report.json`、`trajectory.png`、`rollout.npz`、`ppo_smoke.zip`。
 
-## 当前限制
+## 基础准备阶段历史限制（后续状态见顶部）
 
 - 当前机器不可访问 NVIDIA 驱动，安装 CPU 版 PyTorch；基础准备已通过 CPU 验证。
 - 视频/EGL 未验证；已通过 Agg 生成轨迹图。
 - Matplotlib 默认配置目录只读，自动使用 `/tmp` 缓存；可设置
   `MPLCONFIGDIR=.cache/matplotlib` 避免该警告。
 - SB3 对官方 Pusher 的 [-2, 2] 动作范围给出归一化建议；实验专用环境应按规范使用 [-1, 1]。
-- 本目录不是有效 Git 仓库，未提交代码；正式报告实验前仍需建立可提交的版本记录。
+- 当时目录不是有效 Git 仓库；2026-11-29 已初始化并记录正式采集源码提交。
 
-## 下一步
+## 基础准备时计划的下一步（现已完成场景）
 
 实现 2–3 关节平面臂、可旋转矩形物体、速度目标控制及 Gymnasium 接口；
 验证接触、动作界限、yaw 包装、随机化重置与状态恢复，并保存示例轨迹。

@@ -6,7 +6,8 @@ One fixed 3R planar arm and one planar rectangular body are shared by all modes.
 
 ## Run
 
-From the project root (Python environment already installed):
+From the project root (Python environment already installed). The paths below identify
+the recorded runs; choose a new output directory when repeating collection:
 
 ```bash
 UV_CACHE_DIR=.cache/uv uv sync --locked
@@ -14,11 +15,11 @@ UV_CACHE_DIR=.cache/uv uv sync --locked
 .venv/bin/python scripts/smoke_env.py --config configs/collection.yaml
 # Commit source/config first. Every collection refuses dirty source and existing outputs.
 .venv/bin/python scripts/collect.py --config configs/collection.yaml --budget 1000 \
-  --output /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129
+  --output /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129_calibrated
 .venv/bin/python scripts/validate_dataset.py \
-  --dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129
+  --dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129_calibrated
 .venv/bin/python scripts/replay_episode.py \
-  --dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129 \
+  --dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129_calibrated \
   --episode ep_000001 --start 20
 ```
 
@@ -26,9 +27,11 @@ Only after the smoke report and real coverage plots pass, freeze the config and 
 
 ```bash
 .venv/bin/python scripts/collect.py --config configs/collection.yaml --budget 100000 \
-  --smoke-dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129 \
+  --smoke-dataset /nas/users/xxxiang/data/physical_prior/datasets/smoke_v1_20261129_calibrated \
   --output /nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129
 .venv/bin/python scripts/plot_dataset.py \
+  --dataset /nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129
+.venv/bin/python tools/audit_dataset.py \
   --dataset /nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129
 ```
 
@@ -75,6 +78,8 @@ train_normalization.json      # raw-field moments from train episodes only
 validation_report.json        # all schema checks and sampled initial/intermediate replay
 plots/coverage.png
 plots/representative_rollouts.png
+outcomes.jsonl                 # derived contact/motion/failure outcome per episode
+audit_summary.json             # split × collector failures, raw NaN/Inf, branch effects
 ```
 
 All source-root/branch episodes share a lineage. Splits are a deterministic seeded
