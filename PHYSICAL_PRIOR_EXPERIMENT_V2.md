@@ -398,6 +398,10 @@ Prioritize these ablations in order:
 
 Do not launch the full Cartesian product. Preserve the paired settings needed to answer each question.
 
+### 8.1 Added inverse-capacity diagnostic (2026-11-29)
+
+User-requested follow-up: reconstruct an H10 action sequence from the ten-step world-state change, and plot reconstruction error against MLP width, depth and exact parameter count. The primary input is the existing5D world effect; retain current-state+effect inverse inputs as an information-control comparison. Sweep width at fixed depth and depth at fixed width, using identical task-free splits, samples and update budgets; report train/validation action errors separately from simulator achieved-effect errors. See [the concrete capacity plan](docs/inverse-capacity-plan.md). This is planned separately from the current P3 three-arm transfer pilot and does not change its frozen grid or claim shared-encoder objective attribution.
+
 ## 9. Exp 3 — Optional SuperMimic-style improvement loop
 
 This is an optional model-based alternating-training experiment inspired by the previously discussed loop, not a claim to reproduce a specific published implementation. It does not replace the offline results.

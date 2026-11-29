@@ -7,6 +7,8 @@
 **Tech Stack:** Existing Python 3.12 / NumPy / MuJoCo 3.3.7 / PyTorch CPU and CUDA environments.
 **Spec:** [P3 protocol](../../p3-protocol.md), recording the user's approved preceding design and concrete implementation choices.
 
+**User addition:** [inverse capacity curves](../../inverse-capacity-plan.md) are planned separately: world-effect-only -> H10 actions, with current state+effect as an information-control comparison; sweep width and depth and report reconstruction errors. This does not change or expand the running P3 grid.
+
 ## Global constraints
 
 H10, execution stride10; 10/20/100 disjoint train/validation/test episodes; seeds0/1/2; 20k updates; validation500; width256; task input25; effect5; action30. Test is excluded from all fitting/selection. Preserve P2 G3 failure and original artifacts. No shared encoder or learned-forward teacher. Work in the existing checkout on feat/physical-v2-p3, using valid P2 baseline tests per user instructions. User already authorized implementation; no repeated design approval.

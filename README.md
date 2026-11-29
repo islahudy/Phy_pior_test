@@ -6,6 +6,8 @@
 P2 三种子均通过 G1/G2，G3 的专家运动接触效果未通过；简单脚本目标反馈成功率89%，尚未训练下游任务头。
 见 [P2结果](docs/p2-results.md)、[P2协议](docs/p2-protocol.md)、[P2复现](docs/p2-reproduce.md) 和 [模型说明](docs/models.md)。
 历史 [P1结果](docs/results.md) 与 [P1复现](docs/reproduce.md) 保留。
+P3 三组少示范迁移实现与运行方案见 [P3协议](docs/p3-protocol.md) 和 [复现/监控](docs/p3-reproduce.md)。
+新增后续 [inverse宽度/深度与动作重建误差实验计划](docs/inverse-capacity-plan.md)，独立于P3队列。
 
 ```bash
 UV_CACHE_DIR=.cache/uv uv sync --locked
