@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-11-29 — 数据说明与逐条可视化
+
+- 新增 [dataset-guide.md](dataset-guide.md)，核对正式数据的 17 个语义状态标量、18 维 observation、64 维 integration snapshot，说明字段、时间对齐、随机化、分支相关性与物理近似。
+- `tools/view_dataset.py` 只读浏览全部 1,183 条 episode；支持筛选、逐帧场景/state/action/接触事件、1/10 步效果、时序曲线、源轨迹与分支对齐叠加，以及自包含 HTML 导出。
+- 示例：`runs/dataset_preview/ep_000200.html`；同源根轨迹和三分支包：`runs/dataset_preview/branches.html`；截图：`runs/dataset_preview/viewer.png`。
+- 完整 Python 测试 74 passed，仅原有 Gymnasium 无界 observation 提示。Chromium 159 实测筛选计数、state/action/事件对齐、终帧、播放、18 维切换、分支叠加、下载、移动端宽度、非有限值提示与离线四条轨迹；无 JavaScript 异常，离线无网络请求。结果见 `runs/dataset_preview/browser-checks.json`。
+- 对正式数据所有关节角做 FK 核对，绘图末端与保存 eef 的最大坐标差为 7.15e-8 m 以下。冻结采集源码哈希保持一致；查看器放在 `tools/`，原始 HDF5 不变。
+
 ## 2026-11-29 — 100k 数据集完成并通过验证
 
 - 数据位置：`/nas/users/xxxiang/data/physical_prior/datasets/physical_interaction_v1_20261129`。

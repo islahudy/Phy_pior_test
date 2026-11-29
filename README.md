@@ -21,6 +21,16 @@ UV_CACHE_DIR=.cache/uv uv sync --locked
 数据根目录：`/nas/users/xxxiang/data/physical_prior/datasets/`。
 已完成并验证的 100k 数据集：`physical_interaction_v1_20261129/`。
 实测数据规模、覆盖、回放与失败样本统计见 [运行报告](docs/data-run-report.md)。
+介绍数据和逐条检查请看 [数据说明与可视化指南](docs/dataset-guide.md)：包含 state 字段、随机化、动作/状态/接触的时间对齐及数据局限。
+
+```bash
+# 默认读取已完成的 100k 数据集；浏览器打开 http://127.0.0.1:8765
+.venv/bin/python tools/view_dataset.py serve --port 8765
+# 导出真实轨迹；若有同源分支也会打包，可离线打开或分享
+.venv/bin/python tools/view_dataset.py export --episode ep_000200 --output runs/dataset_preview/ep_000200.html
+```
+
+工具只读原始数据。远程服务器需转发 8765 端口；也可下载导出的 HTML 在本机打开。
 进展与实际运行记录见 [docs/progress.md](docs/progress.md)。
 物理模型与近似见 [docs/environment.md](docs/environment.md)。
 实验背景见 [PHYSICAL_PRIOR_EXPERIMENT.md](PHYSICAL_PRIOR_EXPERIMENT.md)。
