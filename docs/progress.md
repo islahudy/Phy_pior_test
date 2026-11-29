@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-11-29 — 新数据规范实现，准备正式烟测
+
+- 用户已授权全文采用 `DATA_COLLECTION_SPEC.md` 并启动采集。
+- 已升级三关节/严格平面物体，增加子步接触力、原始 state 和模型参数元数据。
+- HDF5 episode/shard、D1/D2/分支、独立验证与回放、统计和门槛已接通。
+- 400 步开发集成样本在 `/tmp/physical-prior-integration-8x6n8pfy/dataset` 保留：
+  D2 contact fraction=0.646875、10-step nontrivial fraction≈0.3233；方向覆盖未过门槛。
+  此为未提交代码的开发检查，不是正式 smoke/pilot；未据此扩量。
+- 独立审查发现的 replay 速度/接触力与 manifest 总数缺口已修复；损坏数据负例验证通过。
+- 大于 1k 的采集需要经过原始数据重新统计和回放验证的 smoke，且 source/config 哈希必须一致。
+- Git 已初始化，基础版本为 `c6b91af`；后续报告分别记录各自实际源码提交。
+
 ## 2026-11-28 — 平面推物场景和同步可视化完成
 
 - 实现原创 MJCF 场景：两关节速度伺服、圆形指尖、桌面上的矩形自由刚体。

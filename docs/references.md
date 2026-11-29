@@ -14,6 +14,7 @@ small damped Jacobian solve, not a copied expert/planner or learned controller.
 | [Gymnasium](https://github.com/Farama-Foundation/Gymnasium) | v1.2.2 | `a923da5d4415a1aa5195d99341069da5e16deed7` | MIT |
 | [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) | v2.7.1 | `8da3e5eadeda14c63f42c62dbbe7dbb00c2fd458` | MIT |
 | [PyTorch](https://github.com/pytorch/pytorch) | v2.9.1 | `d38164a545b4a4e4e0cf73ce67173f70574890b6` | BSD-3-Clause; bundled components have their own notices |
+| [h5py](https://github.com/h5py/h5py) | 3.15.1 | `fad034c16f595cb24f4393bbd0dcd23c53bc9a33` | BSD-3-Clause |
 
 Exact installed distributions and hashes are recorded in `uv.lock`.
 Upstream release commits identify references; wheel contents are identified by the lockfile hashes.
@@ -21,6 +22,8 @@ Upstream release commits identify references; wheel contents are identified by t
 Official documentation consulted:
 
 - [MuJoCo Python installation](https://mujoco.readthedocs.io/en/stable/python.html)
+- [MuJoCo contact/constraint computation](https://mujoco.readthedocs.io/en/stable/computation/index.html)
+- [MuJoCo contactForce and state API](https://mujoco.readthedocs.io/en/stable/APIreference/APIfunctions.html)
 - [Stable-Baselines3 installation](https://stable-baselines3.readthedocs.io/en/master/guide/install.html)
 - [Gymnasium Pusher](https://gymnasium.farama.org/environments/mujoco/pusher/)
 

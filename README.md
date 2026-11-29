@@ -1,33 +1,24 @@
-# Physical Prior Pilot
+# Physical Prior — Task-Free Interaction Data
 
-实验设计见 [PHYSICAL_PRIOR_EXPERIMENT.md](PHYSICAL_PRIOR_EXPERIMENT.md)。
-已完成基础软件环境和两关节平面推物场景，可回放实际仿真轨迹和逐帧 state。
-
-```bash
-.venv/bin/python scripts/demo_scene.py
-.venv/bin/python -m pytest -q
-```
-
-打开 `runs/scene_demo/replay.html` 可播放、暂停、拖动时间轴查看同步状态。
-动画见 `runs/scene_demo/scene.gif`，完整数据见 `runs/scene_demo/states.json`。
-接口、单位与 observation 索引见 [docs/scene.md](docs/scene.md)。
+当前按 [DATA_COLLECTION_SPEC.md](DATA_COLLECTION_SPEC.md) 收集物理交互数据：
+三关节平面臂、圆形指尖、严格 x/y/yaw 矩形物体，20 Hz 控制、2 ms 物理步长。
+本阶段只收集数据，不训练模型。
 
 ```bash
-cd /home/xxxiang/Project/phy_pior
 UV_CACHE_DIR=.cache/uv uv sync --locked
-.venv/bin/python scripts/smoke_environment.py
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/smoke_env.py --config configs/collection.yaml
+.venv/bin/python scripts/demo_scene.py
 ```
 
-已有 Python 3.12.9；若 uv 未找到，可在同步命令后指定
-`--python /data1/xxxiang/miniconda3/bin/python3`。
-交互使用：`source .venv/bin/activate`。
+三关节场景回放：`runs/scene_demo_3r/replay.html`；动画：`runs/scene_demo_3r/scene.gif`。
+历史两关节演示保留在 `runs/scene_demo/`，不与新数据混用。
 
-基础验证结果默认写入 `runs/environment_smoke/`，包含 JSON 报告、NPZ 轨迹、
-PNG 轨迹图和 PPO 检查点。这只是 256 步依赖验证，不是预训练结果。
+采集、校验、回放、绘图命令及 HDF5 字段见 [docs/data.md](docs/data.md)。
+先约 1k transitions 烟测，通过接触、覆盖和回放门槛后，使用同源码/配置收集 100k。
+大于 1k 的采集命令必须提供通过验证的 `--smoke-dataset`；输出目录不得已经存在。
 
-实验数据路径配置见 [configs/paths.yaml](configs/paths.yaml)，根目录为
-`/nas/users/xxxiang/data/physical_prior`。首阶段数据通过仿真生成，无需外部数据集。
-冒烟脚本可通过 `--output` 指定其他输出目录。
-
-更多说明见 [docs/environment.md](docs/environment.md)、
-[docs/progress.md](docs/progress.md) 和 [docs/references.md](docs/references.md)。
+数据根目录：`/nas/users/xxxiang/data/physical_prior/datasets/`。
+进展与实际运行记录见 [docs/progress.md](docs/progress.md)。
+物理模型与近似见 [docs/environment.md](docs/environment.md)。
+实验背景见 [PHYSICAL_PRIOR_EXPERIMENT.md](PHYSICAL_PRIOR_EXPERIMENT.md)。

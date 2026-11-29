@@ -9,14 +9,14 @@
 <main>
 <div class="eyebrow">PHYSICAL PRIOR / SCENE DIAGNOSTIC</div>
 <h1>平面推物 · 场景与 State 回放</h1>
-<p>两关节速度控制机械臂与矩形刚体。画面取自真实 MuJoCo 仿真状态的俯视投影；本次为脚本推碰演示。</p>
+<p>三关节速度控制机械臂与矩形刚体。画面取自真实 MuJoCo 仿真状态的俯视投影；本次为脚本推碰演示。</p>
 <div class="layout">
 <section class="card"><h2 id="phase"></h2><canvas id="scene" width="760" height="550" aria-label="平面机械臂与矩形物体的俯视回放"></canvas>
 <div class="legend"><span><i class="dot" style="background:#2685b7"></i>机械臂（桌面上方）</span><span><i class="dot" style="background:#e35448"></i>圆形指尖</span><span><i class="dot" style="background:#f4b942"></i>物体 / yaw 箭头</span><span><i class="dot" style="background:#0aa77f"></i>接触时指尖绿圈</span></div>
 <div class="controls"><button id="play">播放</button><input id="seek" type="range" min="0" value="0" aria-label="时间轴"><select id="speed" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
 <div id="clock"></div></section>
 <section class="card"><h2>同步物理状态 <span class="tag" id="contact"></span></h2><table id="state"></table>
-<details open><summary>网络输入 observation（16 维）</summary><pre id="obs"></pre></details>
+<details open><summary>网络输入 observation（18 维）</summary><pre id="obs"></pre></details>
 <details><summary>本帧完整 JSON</summary><pre id="raw"></pre></details>
 </section></div>
 <p class="footer">世界坐标：x 向右，y 向上，yaw 逆时针为正。动作范围 [-1, 1]，映射到 ±1.5 rad/s 关节速度目标；表中动作产生当前帧。物理步长 2 ms，控制间隔 50 ms。物体质量 0.15 kg，滑动摩擦系数 0.35（仅记录，不进入 observation）。</p>
@@ -40,16 +40,16 @@ function draw(){
  for(let y=-.1;y<=.3;y+=.1){const p=point([-.38,y]);ctx.fillText(y.toFixed(1),p[0],p[1]+4)}
  ctx.fillText('x (m)',705,540);ctx.fillText('y (m)',15,20);
  for(let k=1;k<=index;k++)line(frames[k-1].state.object_pose,frames[k].state.object_pose,'#c68a2f',2);
- line(f.arm_xy[0],f.arm_xy[1],'#2563a6',22);line(f.arm_xy[1],f.arm_xy[2],'#36a3c9',18);
- circle(f.arm_xy[0],.025,'#17334e');circle(f.arm_xy[1],.012,'#17334e');
+ line(f.arm_xy[0],f.arm_xy[1],'#2563a6',22);line(f.arm_xy[1],f.arm_xy[2],'#36a3c9',18);line(f.arm_xy[2],f.arm_xy[3],'#4ab7bf',14);
+ circle(f.arm_xy[0],.025,'#17334e');circle(f.arm_xy[1],.012,'#17334e');circle(f.arm_xy[2],.009,'#17334e');
  const [x,y,yaw]=s.object_pose,c=Math.cos(yaw),sn=Math.sin(yaw);
  const local=([a,b])=>[x+c*a-sn*b,y+sn*a+c*b];
- const corners=[[-.035,-.025],[.035,-.025],[.035,.025],[-.035,.025]].map(local);
+ const corners=[[-.04,-.025],[.04,-.025],[.04,.025],[-.04,.025]].map(local);
  ctx.beginPath();ctx.moveTo(...point(corners[0]));for(const p of corners.slice(1))ctx.lineTo(...point(p));ctx.closePath();ctx.fillStyle='#f4b942';ctx.fill();ctx.strokeStyle='#9c6416';ctx.lineWidth=2;ctx.stroke();
  line([x,y],local([.025,0]),'#77471a',3);line(local([.025,0]),local([.017,.006]),'#77471a',2);line(local([.025,0]),local([.017,-.006]),'#77471a',2);
  circle(s.fingertip_position,.015,'#e35448','#8c2a25');if(s.contact)circle(s.fingertip_position,.021,null,'#0aa77f');
  slider.value=index;document.getElementById('clock').textContent=`t = ${s.time_s.toFixed(2)} s / ${frames.at(-1).state.time_s.toFixed(2)} s　·　帧 ${index} / ${frames.length-1}`;
- document.getElementById('phase').textContent=index===0?'初始状态':index<=80?'接近 → 偏心推碰':index<=120?'指尖撤离':'停止 / 物体稳定';
+ document.getElementById('phase').textContent=index===0?'初始状态':index<=60?'接近 → 偏心推碰':index<=90?'指尖撤离':'停止 / 物体稳定';
  document.getElementById('contact').textContent=s.contact?'接触中':'未接触';
  const fmt=v=>Array.isArray(v)?v.map(x=>x.toFixed(5)).join(', '):v;
  const rows=[['关节 q (rad)',s.joint_position],['关节 dq (rad/s)',s.joint_velocity],['指尖 xy (m)',s.fingertip_position],['指尖 vxy (m/s)',s.fingertip_velocity],['物体 xy (m)',s.object_pose.slice(0,2)],['物体 yaw (rad)',s.object_pose[2].toFixed(5)],['物体 yaw (°)',(yaw*180/Math.PI).toFixed(2)],['物体 vx, vy, yaw-rate',s.object_velocity],['产生本帧的 action',f.action_previous??'—'],['控制步内是否发生接触',String(f.contact_during_step)]];

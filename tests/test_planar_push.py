@@ -14,7 +14,7 @@ def env():
 
 def test_gym_interface_and_determinism(env):
     check_env(env, skip_render_check=True)
-    actions = np.random.default_rng(3).uniform(-0.4, 0.4, (20, 2))
+    actions = np.random.default_rng(3).uniform(-0.4, 0.4, (20, 3))
     first, _ = env.reset(seed=11)
     rollout = [env.step(action)[0] for action in actions]
     second, _ = env.reset(seed=11)
@@ -26,15 +26,15 @@ def test_gym_interface_and_determinism(env):
 def test_observation_world_units_and_yaw_encoding(env):
     obs, info = env.reset(seed=1, options={"object_pose": [0.16, 0.0, np.pi / 2],
                                          "fingertip_xy": [0.06, 0.0]})
-    assert obs.shape == (16,)
-    np.testing.assert_allclose(obs[8:12], [0.16, 0.0, 1.0, 0.0], atol=1e-6)
-    np.testing.assert_allclose(obs[4:6], [0.06, 0.0], atol=1e-6)
+    assert obs.shape == (18,)
+    np.testing.assert_allclose(obs[10:14], [0.16, 0.0, 1.0, 0.0], atol=1e-6)
+    np.testing.assert_allclose(obs[6:8], [0.06, 0.0], atol=1e-6)
     assert info["state"]["contact"] is False
     assert "mass" not in info["state"]
     assert info["physics"]["mass_kg"] > 0
-    _, _, _, _, info = env.step([0.1, -0.1])
+    _, _, _, _, info = env.step([0.1, -0.1, 0.0])
     assert info["state"]["time_s"] == pytest.approx(0.05)
-    jacobian_velocity = env.fingertip_jacobian() @ env.data.qvel[:2]
+    jacobian_velocity = env.fingertip_jacobian() @ env.data.qvel[env.robot_dof_ids]
     np.testing.assert_allclose(info["state"]["fingertip_velocity"], jacobian_velocity, atol=1e-10)
 
 
@@ -50,7 +50,7 @@ def test_random_resets_are_legal_and_randomized(env):
     assert np.ptp(np.array(physics), axis=0).min() > 0.05
 
 
-@pytest.mark.parametrize("action", [[1.01, 0], [0, -1.01], [np.nan, 0], [np.inf, 0], [0], [[0, 0]]])
+@pytest.mark.parametrize("action", [[np.nan, 0, 0], [np.inf, 0, 0], [0], [[0, 0, 0]]])
 def test_invalid_actions_rejected_before_advancing(env, action):
     env.reset(seed=0)
     with pytest.raises(ValueError):
@@ -60,27 +60,27 @@ def test_invalid_actions_rejected_before_advancing(env, action):
 
 def test_velocity_action_scale_and_horizon(env):
     env.reset(seed=2)
-    env.step([1.0, -1.0])
-    np.testing.assert_allclose(env.data.ctrl, [1.5, -1.5])
+    env.step([1.0, -1.0, 0.5])
+    np.testing.assert_allclose(env.data.ctrl, [1.5, -1.5, 0.75])
     env.reset(seed=2)
-    for step in range(200):
-        _, reward, terminated, truncated, _ = env.step([0.0, 0.0])
+    for step in range(100):
+        _, reward, terminated, truncated, _ = env.step([0.0, 0.0, 0.0])
         assert reward == 0.0
         assert not terminated
-        assert truncated == (step == 199)
+        assert truncated == (step == 99)
 
 
 def test_state_restore_includes_physics_rng_and_step_counter(env):
     env.reset(seed=4)
     for _ in range(8):
-        env.step([0.1, -0.1])
+        env.step([0.1, -0.1, 0.0])
     saved = env.save_state()
-    expected = [env.step([0.2, -0.1]) for _ in range(10)]
+    expected = [env.step([0.2, -0.1, 0.05]) for _ in range(10)]
     next_reset, next_info = env.reset()
     env.reset(seed=90)
     env.restore_state(saved)
     for want in expected:
-        actual = env.step([0.2, -0.1])
+        actual = env.step([0.2, -0.1, 0.05])
         np.testing.assert_allclose(actual[0], want[0], atol=1e-10, rtol=0)
         assert actual[2:4] == want[2:4]
         assert actual[4]["physics"] == want[4]["physics"]
@@ -97,7 +97,7 @@ def test_off_center_contact_translates_and_rotates_block(env):
     contact_seen = False
     for _ in range(80):
         velocity = np.array([0.025, 0.0])
-        action = np.linalg.solve(env.fingertip_jacobian(), velocity) / 1.5
+        action = np.linalg.pinv(env.fingertip_jacobian()) @ velocity / 1.5
         _, _, terminated, _, info = env.step(np.clip(action, -1, 1))
         assert not terminated
         contact_seen |= info["contact_during_step"]

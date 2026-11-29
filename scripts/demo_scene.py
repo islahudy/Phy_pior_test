@@ -34,14 +34,15 @@ def collect():
                        "contact_during_step": info["contact_during_step"],
                        "arm_xy": [env.data.body("upper_arm").xpos[:2].tolist(),
                                   env.data.body("forearm").xpos[:2].tolist(),
+                                  env.data.body("wrist_link").xpos[:2].tolist(),
                                   info["state"]["fingertip_position"]]})
         integration.append(env.save_state()["integration"])
 
     record(None, "Initial state")
-    for step in range(140):
-        if step < 80:
+    for step in range(100):
+        if step < 60:
             velocity, phase = np.array([0.025, 0.0]), "Approach / off-center push"
-        elif step < 120:
+        elif step < 90:
             velocity, phase = np.array([-0.035, -0.02]), "Withdraw fingertip"
         else:
             velocity, phase = np.zeros(2), "Hold / settle"
@@ -50,7 +51,7 @@ def collect():
         action = np.clip(joint_velocity / env.max_joint_speed, -1, 1)
         obs, _, terminated, truncated, info = env.step(action)
         record(action.tolist(), phase)
-        if terminated or truncated:
+        if terminated or (truncated and step != 99):
             raise RuntimeError(f"Demo ended unexpectedly at step {step}: {info}")
     env.close()
     return frames, np.asarray(integration), info["physics"]
@@ -59,7 +60,7 @@ def collect():
 def block_corners(pose):
     x, y, yaw = pose
     rotation = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
-    return np.array([[-0.035, -0.025], [0.035, -0.025], [0.035, 0.025], [-0.035, 0.025]]) @ rotation.T + [x, y]
+    return np.array([[-0.04, -0.025], [0.04, -0.025], [0.04, 0.025], [-0.04, 0.025]]) @ rotation.T + [x, y]
 
 
 def draw_scene(ax, frame, trail):
@@ -70,8 +71,9 @@ def draw_scene(ax, frame, trail):
     ax.grid(alpha=0.15)
     arm = np.array(frame["arm_xy"])
     ax.plot(*arm[:2].T, color="#2563a6", lw=11, solid_capstyle="round")
-    ax.plot(*arm[1:].T, color="#36a3c9", lw=9, solid_capstyle="round")
-    ax.scatter(*arm[:2].T, color="#17334e", s=[180, 65], zorder=4)
+    ax.plot(*arm[1:3].T, color="#36a3c9", lw=9, solid_capstyle="round")
+    ax.plot(*arm[2:].T, color="#4ab7bf", lw=7, solid_capstyle="round")
+    ax.scatter(*arm[:3].T, color="#17334e", s=[180, 65, 45], zorder=4)
     if len(trail):
         ax.plot(trail[:, 0], trail[:, 1], color="#c3871d", lw=1.5, alpha=0.6)
     s = frame["state"]
@@ -89,8 +91,8 @@ def state_text(frame):
     return "\n".join([
         "SIMULATOR STATE  /  world frame", "",
         f'time            {s["time_s"]:8.3f} s',
-        f'q (rad)         {s["joint_position"][0]:8.4f}  {s["joint_position"][1]:8.4f}',
-        f'dq (rad/s)      {s["joint_velocity"][0]:8.4f}  {s["joint_velocity"][1]:8.4f}', "",
+        'q (rad)     ' + ' '.join(f'{v:8.4f}' for v in s['joint_position']),
+        'dq (rad/s)  ' + ' '.join(f'{v:8.4f}' for v in s['joint_velocity']), "",
         f'tip xy (m)      {s["fingertip_position"][0]:8.4f}  {s["fingertip_position"][1]:8.4f}',
         f'tip v (m/s)     {s["fingertip_velocity"][0]:8.4f}  {s["fingertip_velocity"][1]:8.4f}', "",
         f'object xy (m)   {s["object_pose"][0]:8.4f}  {s["object_pose"][1]:8.4f}',
@@ -146,7 +148,7 @@ def make_visuals(frames, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "runs" / "scene_demo")
+    parser.add_argument("--output", type=Path, default=ROOT / "runs" / "scene_demo_3r")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     frames, integration, physics = collect()

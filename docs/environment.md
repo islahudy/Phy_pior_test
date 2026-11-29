@@ -1,61 +1,49 @@
-# 软件环境
+# Environment v1
 
-更新：实验专用场景已实现，接口和可视化说明见 [scene.md](scene.md)。
-本文下方的 Pusher 验证记录属于最初依赖准备阶段。
+Python 3.12.9；MuJoCo 3.3.7；Gymnasium 1.2.2；NumPy 2.2.6；h5py 3.15.1。
+直接依赖在 `pyproject.toml`，全部依赖与哈希在 `uv.lock`。本地 `.venv` 使用 CPU；
+NVIDIA/EGL 当前不可用，可视化由真实仿真状态生成俯视 PNG/GIF/HTML。
+现有 PyTorch/SB3 仅用于先前的依赖验证，本次数据采集不调用它们训练。
 
-- Python 3.12.9，项目独立虚拟环境 `.venv/`。
-- MuJoCo 3.3.7，Gymnasium 1.2.2，Stable-Baselines3 2.7.1。
-- PyTorch 2.9.1+cpu，NumPy 2.2.6，Matplotlib 3.10.7。
-- 直接依赖固定在 `pyproject.toml`；全部传递依赖与包哈希在 `uv.lock`。
-- 使用官方 MuJoCo Python API 和 SB3 PPO，没有复制第三方源代码。
+## 场景
 
-## 安装与复现
+- 三个 z 轴 revolute joints：shoulder、elbow、wrist，范围 ±2.8 rad。
+- 基座世界位置 (-0.32,0,0.10) m，方向与世界坐标轴一致。
+- 连杆长 0.28、0.16、0.08 m；高于桌面，连杆/基座碰撞关闭。
+- 指尖圆柱半径 0.015 m，中心 z=0.022 m，半高 0.021 m。
+- 物体 full size 0.08×0.05×0.04 m；命名关节 object_x/object_y/object_yaw，z 固定 0.02 m，无 roll/pitch DOF。
+- 物理 dt=0.002 s，implicitfast，25 substeps/control，100 控制步上限。
+- 归一化 action 三维 [-1,1]，乘 1.5 得 rad/s 速度目标；实际 dq 单独记录。
+- 速度伺服 kv=5 N·m/(rad/s)，每关节扭矩限幅 ±3 N·m。
+- 质量 [0.1,0.3] kg；滑动摩擦 [0.3,0.9]；惯量按 box 几何和实际质量重算。
+- 指尖、物体、桌面 friction 数组全部记录。扭转/滚动分量为 0.005/0.0001。
+- 物体 workspace：x∈[-0.14,0.34]、y∈[-0.28,0.28] m。
+- 初始化拒绝穿透、不可达、越界；腕角也随机化，所有 qpos/qvel 通过命名关节索引。
 
-在项目根目录执行：
+严格平面约束消除了 z 方向的重力加载，所以桌面阻力采用原生 MuJoCo generalized
+`frictionloss`：x/y 各为 mu*m*g，yaw 为 mu*m*g*sqrt((width²+height²)/12)。
+这是一种有方向偏差的可分离平面干摩擦近似，不能当作完整三维桌面摩擦。
+物体 joint damping/armature 为零；没有用人为穿透伪造法向载荷。
+指尖–物体的法向/切向接触仍由 MuJoCo 求解，实际力通过 `mj_contactForce` 读取。
+D1、D2 和反事实分支使用完全相同的模型。
 
-```bash
-UV_CACHE_DIR=.cache/uv uv sync --locked
-UV_CACHE_DIR=.cache/uv uv pip check --python .venv/bin/python
-.venv/bin/python scripts/smoke_environment.py
-```
+## 状态
 
-缓存也放在本项目下，避免默认 `/data1/xxxiang/uv_cache` 的只读限制。
-选择项目本地虚拟环境是因为准备时 `/data1` 剩余约 8 GB，而项目所在盘约有 354 GB。
-当前进程看不到 `/dev/nvidia*`，`nvidia-smi` 无法连接驱动，故明确使用 CPU 构建。
-后续需要 CUDA 时应重新选择 PyTorch 构建并更新锁文件、验证 GPU，不能直接假定当前环境支持 CUDA。
+结构化 state 保留关节 q/dq、指尖世界 xy/vxy、物体世界 xy/yaw/vxy/yaw-rate、
+robot–object contact。原始 yaw 是未包装的 hinge 坐标。18 维 observation 仅在
+Gym 接口中编码 yaw 为 sin/cos；质量/摩擦不进入 observation。
 
-## 验证范围
+| 索引 | observation |
+|---|---|
+| 0–2 | q shoulder/elbow/wrist (rad) |
+| 3–5 | dq (rad/s) |
+| 6–7 | eef xy (m) |
+| 8–9 | eef vxy (m/s) |
+| 10–11 | object xy (m) |
+| 12–13 | sin(yaw), cos(yaw) |
+| 14–15 | object vxy (m/s) |
+| 16 | yaw-rate (rad/s) |
+| 17 | robot–object contact |
 
-`scripts/smoke_environment.py` 使用官方 `Pusher-v5` 检查：
-
-1. Gymnasium/SB3 接口与有限数值。
-2. 同一种子和动作下 64 步轨迹完全一致。
-3. 用 `mjSTATE_INTEGRATION` 保存/恢复后下一步观测一致。
-4. 128×128 MLP 的 CPU PPO 运行 256 步，参数发生更新、损失有限。
-5. 检查点加载后确定性动作相同，保存 NPZ 和非交互 PNG 轨迹图。
-
-采用 Matplotlib Agg 输出图像，不需要显示服务或 OpenGL 渲染。MuJoCo 视频/EGL 渲染尚未验证。
-Pusher 的动作是 7 维力矩，物体是圆柱，并非计划中的 2–3 关节速度控制加可旋转矩形物体。
-因此这些检查不等价于实验文档第 9 节的专用场景验收，也不验证目标场景的接触覆盖或 yaw 接口。
-
-## 实验场景接口
-
-以原始实验文档为准：物理步长 0.002 s，20 Hz 控制（每步 25 次物理积分），
-K=10，速度目标动作，矩形物体平面位姿、接触标志及 yaw 正余弦编码。
-接触、动作边界、yaw 包装、随机物理参数、合法重置及完整状态恢复已添加专用场景测试。
-K=10 的命令跟踪包装层属于后续预训练阶段，尚未实现。
-
-## 数据位置
-
-已为后续生成的数据建立：
-
-```text
-/nas/users/xxxiang/data/physical_prior/
-  datasets/
-  runs/
-  checkpoints/
-```
-
-`configs/paths.yaml` 记录这些路径；未来的数据生成/训练代码需要显式读取它。
-当前冒烟脚本使用 `--output` 参数，默认输出到项目本地 `runs/environment_smoke/`。
-无外部数据集下载，无正式预训练或下游专家数据生成。
+raw HDF5 不保存派生 observation，而保存独立物理字段。state/transition/contact
+采样时序、完整恢复、摩擦限制和数据命令详见 [data.md](data.md)。
