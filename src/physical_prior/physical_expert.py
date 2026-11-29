@@ -244,3 +244,109 @@ def evaluate_expert(checkpoint, bank_dir, output_dir):
     np.savez_compressed(output / 'trajectories.npz', **traces)
     atomic_json(output / 'summary.json', report)
     return report
+
+
+def goal_effect(state, goal, maximum_displacement=.01):
+    """Current-state fixed-H command, capped at 10mm; no future/expert inputs.
+
+    This scripted L1 diagnostic has an explicit zero-action stop, and is not a
+    learned task head or variable-time endpoint controller.
+    """
+    if maximum_displacement <= 0 or not np.isfinite(maximum_displacement):
+        raise ValueError('positive finite displacement required')
+    state, goal = np.asarray(state), np.asarray(goal)
+    error = goal - state[10:12]
+    distance = np.linalg.norm(error)
+    if distance <= .004:
+        return np.zeros(5, np.float32), 'stop'
+    outward = -error / distance
+    yaw = np.arctan2(state[12], state[13])
+    c, s = np.cos(yaw), np.sin(yaw)
+    local = np.array([[c, s], [-s, c]]) @ outward
+    radius = np.min(np.array([.04, .025]) / np.maximum(np.abs(local), 1e-9)) + .015
+    target_tip = state[10:12] + outward * radius
+    alignment = target_tip - state[6:8]
+    def cap(vector):
+        return vector * min(1., maximum_displacement / max(np.linalg.norm(vector), 1e-9))
+    if np.linalg.norm(alignment) > .006:
+        return np.r_[np.zeros(3), cap(alignment)].astype(np.float32), 'approach'
+    object_motion = cap(error)
+    return np.r_[object_motion, 0., cap(object_motion + .5 * alignment)].astype(np.float32), 'push'
+
+
+def evaluate_goal_feedback(checkpoint, bank_dir, output_dir):
+    """Exploratory, one fixed configuration after the reference-schedule diagnostic."""
+    model, saved, data, output = _setup(checkpoint, output_dir, 'inverse')
+    if model.horizon != 10 or model.effect_dim != 5:
+        raise ValueError('goal feedback diagnostic requires H10 D5')
+    bank = Path(bank_dir)
+    info = json.loads((bank / 'summary.json').read_text())
+    if (info['model_hash'] != data.hashes['environment/scene.xml']
+            or info['mujoco_version'] != mujoco.__version__
+            or info['source_fingerprint'] != data.fingerprint
+            or info['episodes_hash'] != sha256_file(bank / 'episodes.json')
+            or info['trajectories_hash'] != sha256_file(bank / 'trajectories.npz')):
+        raise ValueError('expert bank provenance mismatch')
+    metas = json.loads((bank / 'episodes.json').read_text())
+    output.mkdir(parents=True, exist_ok=False)
+    env = PlanarPushEnv(config=info['environment_config'], model_path=str(data.root / 'environment/scene.xml'))
+    env.reset(seed=0)
+    trajectories, action_logs, effect_logs, phase_logs, episodes = [], [], [], [], []
+    try:
+        for meta in metas:
+            env.restore_state(meta['initial_snapshot'])
+            trace, actions, effects, phases = [env._observation()], [], [], []
+            invalid, steps, nonfinite = False, 0, False
+            for _ in range(16):
+                effect, phase = goal_effect(trace[-1], meta['goal_xy'])
+                if phase == 'stop':
+                    chunk = np.zeros((10, 3), np.float32)
+                else:
+                    with torch.inference_mode():
+                        chunk = model.inverse_chunk(torch.from_numpy(trace[-1][None]),
+                                                    torch.from_numpy(effect[None])).numpy()[0]
+                if not np.isfinite(chunk).all():
+                    invalid, nonfinite = True, True
+                    break
+                rollout_states, bad, length = execute_chunk(env, chunk)
+                trace.extend(rollout_states[1:length + 1])
+                actions.extend(chunk[:length])
+                effects.append(effect)
+                phases.append(phase)
+                steps += length
+                invalid |= bad
+                nonfinite |= not bool(np.isfinite(trace[-1]).all())
+                if bad or nonfinite or length < 10:
+                    break
+            error = float(np.linalg.norm(trace[-1][10:12] - meta['goal_xy'])) if np.isfinite(trace[-1][10:12]).all() else None
+            invalid |= nonfinite
+            episodes.append({'group': meta['group'], 'goal_xy': meta['goal_xy'], 'error_m': error,
+                             'invalid': invalid, 'nonfinite': nonfinite, 'steps': steps,
+                             'success': bool(not invalid and steps == 160 and error is not None and error <= .005)})
+            trace.extend([trace[-1].copy() for _ in range(160 - steps)])
+            actions.extend([np.zeros(3) for _ in range(160 - steps)])
+            effects.extend([np.zeros(5) for _ in range(16 - len(effects))])
+            phases.extend(['terminated' for _ in range(16 - len(phases))])
+            trajectories.append(trace)
+            action_logs.append(actions)
+            effect_logs.append(effects)
+            phase_logs.append(phases)
+    finally:
+        env.close()
+    finite_errors = [e['error_m'] for e in episodes if e['error_m'] is not None]
+    report = {'oracle': False, 'exploratory': True, 'training_seed': saved['config']['seed'],
+              'horizon': 10, 'effect_dim': 5, 'checkpoint': str(checkpoint),
+              'checkpoint_hash': sha256_file(checkpoint), 'bank_hash': sha256_file(bank / 'summary.json'),
+              'evaluation_provenance': provenance(), 'episodes': episodes,
+              'task_success_rate': float(np.mean([e['success'] for e in episodes])),
+              'object_goal_rmse_m': float(np.sqrt(np.mean(np.square(finite_errors)))) if finite_errors else None,
+              'finite_error_count': len(finite_errors),
+              'nonfinite_episode_count': sum(e['nonfinite'] for e in episodes),
+              'invalid_rate': float(np.mean([e['invalid'] for e in episodes])),
+              'task_success_definition': info['task_success_definition'],
+              'policy': 'scripted approach/push; current-state+numericgoal;10mm fixed-H cap; zero-action stop within4mm',
+              'scope': 'one preregistered exploratory configuration after oracle failures; not learned task transfer'}
+    np.savez_compressed(output / 'trajectories.npz', states=np.asarray(trajectories), actions=np.asarray(action_logs),
+                        effects=np.asarray(effect_logs), phases=np.asarray(phase_logs))
+    atomic_json(output / 'summary.json', report)
+    return report

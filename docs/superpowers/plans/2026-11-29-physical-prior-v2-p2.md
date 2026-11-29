@@ -30,3 +30,7 @@ H-step supervision coverage, CPU/CUDA resume state, paired restoration and physi
 - Expert and continuous oracle task diagnostic: final object position within5mm at160controlsteps. This is an explicitly narrower P2 diagnostic, not V2's later200-step/five-consecutive-frame1cm task protocol. H10 achieved-effect tolerances remain unchanged.
 - G2 overall success uses post-stratification to natural validation regime frequencies; raw balanced sample means remain descriptive. Sufficient-stratum rules unchanged.
 - All P2 training uses the same CUDA PyTorch2.7.1 environment; CPU evaluation retains P1 Torch2.9.1 and exact MuJoCo3.3.7/numpy2.2.6. P1/P2 comparisons do not claim backend-controlled numerical equivalence.
+
+## Exploratory goal-feedback diagnostic
+
+After observing failure of the fixed reference-effect schedule, evaluate one fixed D5 goal policy on the same validation-only L1 bank: current state plus numeric goal; geometric approach then push; each newly requested H10 displacement capped at10mm; explicit ten-step zero-action hold when within4mm. Re-evaluate after each chunk. Keep the same160-step/final5mm metric. This uses no expert future effects, is not a variable-time endpoint controller, and is not a learned downstream task policy. Preserve G1–G3 decisions unchanged; this diagnostic separates failure of the fixed command schedule from failure under state feedback. Freeze this configuration before its first100-reset runs, report all three training seeds, and do not tune it on those outcomes.
