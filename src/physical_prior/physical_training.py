@@ -87,6 +87,8 @@ def train_physical(config, output_dir, resume=None):
             raise ValueError('resume configuration differs; only max_steps can change')
         if config['max_steps'] < saved['step']:
             raise ValueError('resume budget precedes saved step')
+        if config['max_steps'] > saved['step'] and saved['step'] % config['validation_interval']:
+            raise ValueError('resume extension requires a scheduled validation boundary')
         if 'best_states' not in saved:
             raise ValueError('resume requires last.pt')
     torch.set_num_threads(config['torch_threads'])

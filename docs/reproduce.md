@@ -14,6 +14,12 @@ OMP_NUM_THREADS=1 .venv/bin/python -m pytest -q
 
 Repeat the four main training/evaluation commands with training seeds1/2 and corresponding output names; retain inverse evaluation seed0 to share evaluation windows. Config defaults are in `configs/physical_p1.yaml`. The overfit run uses seed0 by default.
 
-Resume a trusted local `last.pt` into a fresh directory using the exact original config and command-line overrides, plus `--resume <path> --max-steps <new-budget>`. No optimizer/RNG is attached to inference-only best checkpoints. `torch.load` uses trusted pickle checkpoints; do not load untrusted external files.
+Resume a trusted local `last.pt` into a fresh directory using the exact original config and command-line overrides, plus `--resume <path> --max-steps <new-budget>`. Extending a run requires a saved step on the scheduled validation boundary, so extra off-grid final validation cannot change checkpoint selection. No optimizer/RNG is attached to inference-only best checkpoints. `torch.load` uses trusted pickle checkpoints; do not load untrusted external files.
 
 Artifacts: P0 audit.json, split_horizon.npy, normalizers_horizon_dim.json; each training run has resolved config.json, provenance.json, sampled pool indices, metrics.jsonl, last.pt, independently selected best checkpoints and summary.json. Evaluation emits summary.json and per-window windows.jsonl; inverse also emits transitions.npz. Every result records dataset fingerprint and checkpoint hash. Test evaluation is intentionally absent from the pilot CLI.
+
+Aggregate after all three evaluation pairs exist:
+
+```bash
+.venv/bin/python scripts/aggregate_physical.py --output runs/physical_v2/aggregate
+```

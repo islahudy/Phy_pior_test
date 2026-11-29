@@ -13,7 +13,7 @@ from physical_prior.collection import atomic_json
 from physical_prior.dataset import read_episode
 from physical_prior.env import PlanarPushEnv
 from physical_prior.learning_data import LearningData, wrap_angle
-from physical_prior.physical_training import model_from_checkpoint, tensors
+from physical_prior.physical_training import model_from_checkpoint, provenance
 from physical_prior.validation import sha256_file
 
 
@@ -44,7 +44,7 @@ def _rows(data, indices, batch, predictions, effect_scale, actions=None, invalid
         position = float(np.linalg.norm(difference[:2])) if finite else None
         angle = float(abs(difference[2])) if finite else None
         eef = float(np.linalg.norm(difference[3:])) if finite else None
-        invalid_state = bool(invalid[i]) if invalid is not None else False
+        invalid_state = bool(invalid[i]) if invalid is not None else None
         row = {'episode_id': data.episodes[ordinal].entry['episode_id'],
                'lineage_id': data.episodes[ordinal].entry['lineage_id'], 'start': int(start),
                'contact': bool(batch['interval_contact'][i]),
@@ -53,6 +53,8 @@ def _rows(data, indices, batch, predictions, effect_scale, actions=None, invalid
                                          or np.linalg.norm(actual_effect[i, 3:]) > .002),
                'object_position_error_m': position, 'object_angle_error_rad': angle, 'eef_error_m': eef,
                'object_standardized_squared_error': float(np.mean((difference[:3] / effect_scale[:3]) ** 2))
+               if finite else None,
+               'effect_standardized_squared_error': float(np.mean((difference / effect_scale) ** 2))
                if finite else None,
                'robot_squared_errors': ((predictions[i, :10] - target[i, :10]) ** 2).tolist() if finite else None,
                'true_contact': bool(target[i, 17] >= .5),
@@ -82,13 +84,15 @@ def summarize(rows):
         metric = {'count': len(subset), 'episode_groups': len({r['lineage_id'] for r in subset}),
                   'nonfinite_count': len(subset) - len(finite)}
         if subset:
-            metric.update(success_rate=float(np.mean([r['success'] for r in subset])),
-                          invalid_rate=float(np.mean([r['invalid_state'] for r in subset])))
+            metric.update(success_rate=float(np.mean([r['success'] for r in subset])))
+            if subset[0]['invalid_state'] is not None:
+                metric['invalid_rate'] = float(np.mean([r['invalid_state'] for r in subset]))
         if finite:
             metric.update(object_position_rmse_m=float(np.sqrt(np.mean([r['object_position_error_m'] ** 2 for r in finite]))),
                           object_angle_mae_deg=float(np.rad2deg(np.mean([r['object_angle_error_rad'] for r in finite]))),
                           eef_position_rmse_m=float(np.sqrt(np.mean([r['eef_error_m'] ** 2 for r in finite]))),
                           object_standardized_rmse=float(np.sqrt(np.mean([r['object_standardized_squared_error'] for r in finite]))),
+                          effect_standardized_rmse=float(np.sqrt(np.mean([r['effect_standardized_squared_error'] for r in finite]))),
                           robot_rmse_by_dimension=np.sqrt(np.mean([r['robot_squared_errors'] for r in finite], axis=0)).tolist())
             tp = sum(r['true_contact'] and r['predicted_contact'] for r in finite)
             fp = sum(not r['true_contact'] and r['predicted_contact'] for r in finite)
@@ -102,29 +106,42 @@ def summarize(rows):
     return results
 
 
-def _setup(checkpoint, output_dir):
+def _check_role(saved, role):
+    if saved.get('selected_for') != role or saved['config']['objective'] not in ('both', role):
+        raise ValueError(f'checkpoint role must be validation-selected {role}')
+
+
+def _setup(checkpoint, output_dir, role):
     output = Path(output_dir)
     if output.exists():
         raise FileExistsError(output)
     model, saved = model_from_checkpoint(checkpoint)
+    _check_role(saved, role)
     torch.set_num_threads(saved['config']['torch_threads'])
     data = LearningData(saved['config']['dataset'])
     if data.fingerprint != saved['data_fingerprint']:
         raise ValueError('evaluation dataset fingerprint differs from training')
-    output.mkdir(parents=True, exist_ok=False)
+    data.verify_export(saved['config']['derived'])
     return model, saved, data, output
 
 
 def evaluate_dynamics(checkpoint, output_dir, horizons=(1, 5, 10, 20), action_agnostic=None):
-    model, saved, data, output = _setup(checkpoint, output_dir)
+    model, saved, data, output = _setup(checkpoint, output_dir, 'forward')
     models = {'model': model}
     if action_agnostic:
         reference, reference_saved = model_from_checkpoint(action_agnostic)
+        _check_role(reference_saved, 'forward')
         if not reference.action_agnostic or reference_saved['data_fingerprint'] != data.fingerprint:
             raise ValueError('invalid action-agnostic reference')
+        matched_keys = ('variant', 'seed', 'width', 'horizon', 'effect_dim', 'learning_rate', 'weight_decay',
+                        'batch_size', 'max_steps', 'validation_interval', 'gradient_clip', 'overfit_samples')
+        if (any(saved['config'][k] != reference_saved['config'][k] for k in matched_keys)
+                or saved['normalizers'] != reference_saved['normalizers']):
+            raise ValueError('reference must use matched seed, architecture, data and training settings')
         models['action_agnostic'] = reference
+    output.mkdir(parents=True, exist_ok=False)
     report = {'split': 'val', 'checkpoint': str(checkpoint), 'checkpoint_hash': sha256_file(checkpoint),
-              'data_fingerprint': data.fingerprint, 'metrics': {},
+              'data_fingerprint': data.fingerprint, 'metrics': {}, 'evaluation_provenance': provenance(),
               'rollout': 'autoregressive; recorded actions; no future-state feedback',
               'aggregation': 'window-weighted descriptive metrics, not independent trials'}
     if action_agnostic:
@@ -159,11 +176,14 @@ def evaluate_dynamics(checkpoint, output_dir, horizons=(1, 5, 10, 20), action_ag
 def evaluate_inverse(checkpoint, output_dir, count=200, seed=0):
     if count < 1:
         raise ValueError('count must be positive')
-    model, saved, data, output = _setup(checkpoint, output_dir)
+    model, saved, data, output = _setup(checkpoint, output_dir, 'inverse')
     indices = data.indices('val', 1)
     all_batch = data.batch(indices)
     rng = np.random.default_rng(seed)
     n = min(count, len(indices))
+    if n == 0:
+        raise ValueError('validation windows must be nonempty')
+    output.mkdir(parents=True, exist_ok=False)
     chosen = []
     for mask, budget in ((all_batch['interval_contact'], n // 2), (~all_batch['interval_contact'], n - n // 2)):
         chosen.extend(rng.permutation(np.flatnonzero(mask))[:budget])
@@ -203,7 +223,8 @@ def evaluate_inverse(checkpoint, output_dir, count=200, seed=0):
         env.close()
     report = {'split': 'val', 'oracle': True, 'checkpoint': str(checkpoint),
               'checkpoint_hash': sha256_file(checkpoint), 'data_fingerprint': data.fingerprint,
-              'seed': seed, 'sampling': 'contact/noncontact balanced without replacement, remainder filled',
+              'seed': seed, 'evaluation_provenance': provenance(),
+              'sampling': 'contact/noncontact balanced without replacement, remainder filled',
               'movement_definition': 'object translation>1mm OR |yaw|>1deg OR EEF translation>2mm',
               'tolerances': {'object_m': .005, 'yaw_deg': 5, 'eef_m': .01},
               'metrics': {}, 'warning': 'future achieved effects are privileged diagnostic commands, not task success'}

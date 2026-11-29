@@ -130,10 +130,22 @@ class LearningData:
             for handle in handles.values():
                 handle.close()
         by_id = {e.entry['episode_id']: e for e in self.episodes}
+        identities = {}
         for e in self.episodes:
             branch = e.metadata.get('branch')
             if branch and by_id[branch['source_episode']].entry['split'] != e.entry['split']:
                 raise ValueError('branch source split leakage')
+            lineage = e.metadata.get('seed_lineage', {})
+            snapshot = e.metadata['initial_snapshot']
+            physics = json.dumps(snapshot['physics'], sort_keys=True).encode()
+            reset_hash = hashlib.sha256(np.asarray(snapshot['integration'], np.float64).tobytes() + physics).hexdigest()
+            trajectory_hash = hashlib.sha256(e.state.tobytes() + e.arrays['action/normalized'].tobytes() + physics).hexdigest()
+            source_keys = [('seed', lineage.get('dataset'), lineage.get('episode', e.metadata['seed'])),
+                           ('reset', reset_hash), ('trajectory', trajectory_hash)]
+            for key in source_keys:
+                if key in identities and identities[key] != e.entry['split']:
+                    raise ValueError(f'{key[0]} source identity crosses splits')
+                identities[key] = e.entry['split']
 
     def indices(self, split, horizon=1):
         if split not in self.splits or isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
@@ -217,6 +229,22 @@ class LearningData:
         return report
 
     def verify_export(self, output):
-        report = json.loads((Path(output) / 'audit.json').read_text())
+        output = Path(output)
+        report = json.loads((output / 'audit.json').read_text())
+        if report.get('schema_version') != 1:
+            raise ValueError('unsupported derived schema version')
         if report['fingerprint'] != self.fingerprint:
             raise ValueError('derived fingerprint differs from raw dataset')
+        # Compare frozen artifacts to the current adapter rather than silently rebuilding a changed pool.
+        for horizon_text, counts in report['window_counts'].items():
+            horizon = int(horizon_text)
+            for split in self.splits:
+                stored = np.load(output / f'{split}_h{horizon}.npy', allow_pickle=False)
+                expected = self.indices(split, horizon)
+                if stored.dtype != np.int64 or not np.array_equal(stored, expected) or len(stored) != counts[split]:
+                    raise ValueError('derived indices differ from eligible source windows')
+            for dim in (3, 5):
+                stored = json.loads((output / f'normalizers_h{horizon}_d{dim}.json').read_text())
+                expected = self.fit_normalizers(self.indices('train', horizon), horizon, dim)
+                if stored != expected:
+                    raise ValueError('derived normalizers differ from train-only source statistics')

@@ -30,6 +30,13 @@ def test_resume_is_identical_and_outputs_are_exclusive(real_dataset, tmp_path):
         torch.testing.assert_close(full['model'][name], resumed['model'][name], rtol=0, atol=0)
     assert torch.equal(full['rng']['sampler'], resumed['rng']['sampler'])
     assert full['step'] == resumed['step'] == 4
+    assert full['best'] == resumed['best']
+    for role in ('forward', 'inverse'):
+        a = load_checkpoint(tmp_path / f'full/best_{role}.pt')
+        b = load_checkpoint(tmp_path / f'resumed/best_{role}.pt')
+        assert a['step'] == b['step']
+        for name in a['model']:
+            torch.testing.assert_close(a['model'][name], b['model'][name], rtol=0, atol=0)
     assert (tmp_path / 'resumed/best_forward.pt').is_file()
     assert (tmp_path / 'resumed/best_inverse.pt').is_file()
     with pytest.raises(FileExistsError):
@@ -50,3 +57,14 @@ def test_independent_objective_does_not_update_other_network(real_dataset, tmp_p
     assert all(torch.equal(v, final[k]) for k, v in initial.items() if k.startswith('inverse_net.'))
     rows = [json.loads(line) for line in (tmp_path / 'trained/metrics.jsonl').read_text().splitlines()]
     assert rows[-1]['validation']['forward'] >= 0
+
+
+def test_off_grid_extension_is_rejected_to_preserve_checkpoint_selection(real_dataset, tmp_path):
+    derived = tmp_path / 'derived'
+    LearningData(real_dataset).export(derived)
+    config = {**training_config(real_dataset, derived), 'seed': 3, 'learning_rate': .03,
+              'validation_interval': 4, 'max_steps': 3}
+    train_physical(config, tmp_path / 'part')
+    with pytest.raises(ValueError, match='scheduled validation boundary'):
+        train_physical({**config, 'max_steps': 4}, tmp_path / 'resumed', resume=tmp_path / 'part/last.pt')
+    assert not (tmp_path / 'resumed').exists()

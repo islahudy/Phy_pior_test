@@ -80,3 +80,39 @@ def test_invalid_action_and_nonfinite_are_rejected(real_dataset):
         f['episodes/ep_000000/action/normalized'][0, 0] = 2
     with pytest.raises(ValueError, match='action'):
         LearningData(real_dataset)
+
+
+@pytest.mark.parametrize('identity', ['seed', 'reset'])
+def test_other_source_identities_cannot_cross_splits(real_dataset, identity):
+    with h5py.File(real_dataset / 'shards/shard_00000.hdf5', 'r+') as f:
+        source = json.loads(f['episodes/ep_000000'].attrs['metadata'])
+        group = f['episodes/ep_000001']
+        target = json.loads(group.attrs['metadata'])
+        if identity == 'seed':
+            target['seed'] = source['seed']
+            target['seed_lineage']['episode'] = source['seed_lineage']['episode']
+        else:
+            target['initial_snapshot']['integration'] = source['initial_snapshot']['integration']
+            target['initial_snapshot']['physics'] = source['initial_snapshot']['physics']
+        group.attrs['metadata'] = json.dumps(target)
+    with pytest.raises(ValueError, match='source identity'):
+        LearningData(real_dataset)
+
+
+@pytest.mark.parametrize('artifact', ['indices', 'schema', 'normalizer'])
+def test_modified_derived_artifacts_are_rejected(real_dataset, tmp_path, artifact):
+    data = LearningData(real_dataset)
+    output = tmp_path / 'derived'
+    data.export(output)
+    if artifact == 'indices':
+        np.save(output / 'val_h1.npy', np.zeros((1, 2), np.int64))
+    else:
+        file = output / ('audit.json' if artifact == 'schema' else 'normalizers_h1_d5.json')
+        payload = json.loads(file.read_text())
+        if artifact == 'schema':
+            payload['schema_version'] = 99
+        else:
+            payload['effect']['mean'][0] += .1
+        file.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match='derived'):
+        data.verify_export(output)
