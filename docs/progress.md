@@ -1,0 +1,47 @@
+# Progress
+
+## 2026-11-28 — 平面推物场景和同步可视化完成
+
+- 实现原创 MJCF 场景：两关节速度伺服、圆形指尖、桌面上的矩形自由刚体。
+- 实现 20 Hz Gymnasium 场景、16 维 observation、结构化 state、随机质量/摩擦/位姿、合法重置与完整内存快照恢复。
+- `.venv/bin/python -m pytest -q`：16 项通过；Gymnasium 对无界 Box observation 的 2 条提示不影响结果。
+- `.venv/bin/python scripts/demo_scene.py`：7 秒场景诊断完成，140 个控制步、141 帧 state。
+- 实测 dx=+6.15 cm、dy=-0.88 cm、yaw=-24.99°，56 个采样时刻指尖接触。
+- 已检查 PNG 和 GIF 首/末帧；state 与图像选帧一致；HTML 内嵌 JavaScript 通过 `node --check`。
+- 离线 HTML 未在真实浏览器中自动化测试，本机没有可用 Chromium/Playwright。
+- 独立代码审查无关键/重要问题；额外实测接触状态恢复后 20 步轨迹完全相同，指尖/物体世界速度与 MuJoCo Jacobian 一致。
+- 文件与接口说明见 `docs/scene.md`；演示输出在 `runs/scene_demo/`。
+- 本机 EGL 初始化失败；使用真实 MuJoCo 状态的俯视绘图，不依赖 OpenGL。
+- 当前场景 reward=0；下一步才是 K=10 局部 command/error/time 包装层与 PPO 跟踪训练，尚未运行 Gate A。
+
+## 2026-11-28 — 基础环境准备完成
+
+- 阅读实验规范；本轮仅完成依赖、存储目录和软件栈验证。
+- 创建 `.venv`，安装 38 个包，使用 `pyproject.toml` 与 `uv.lock` 固定版本。
+- 创建 NAS 路径 `/nas/users/xxxiang/data/physical_prior/{datasets,runs,checkpoints}`。
+- 无需下载外部数据集；后续在仿真中生成 task-free rollout 和专家轨迹。
+- `uv pip check --python .venv/bin/python`：全部包兼容。
+- `uv lock --check`：通过。
+- `.venv/bin/python scripts/smoke_environment.py`：退出码 0。
+- 固定种子 64 步轨迹一致；MuJoCo integration state 恢复检查通过。
+- SB3 PPO 完成 256 个控制步，权重更新、损失有限、检查点动作一致。
+- 脚本内部计时约 4.37 秒（不含模块导入），环境约 971 MB，缓存约 25 MB。
+- 输出见 `runs/environment_smoke/report.json`、`trajectory.png`、`rollout.npz`、`ppo_smoke.zip`。
+
+## 当前限制
+
+- 当前机器不可访问 NVIDIA 驱动，安装 CPU 版 PyTorch；基础准备已通过 CPU 验证。
+- 视频/EGL 未验证；已通过 Agg 生成轨迹图。
+- Matplotlib 默认配置目录只读，自动使用 `/tmp` 缓存；可设置
+  `MPLCONFIGDIR=.cache/matplotlib` 避免该警告。
+- SB3 对官方 Pusher 的 [-2, 2] 动作范围给出归一化建议；实验专用环境应按规范使用 [-1, 1]。
+- 本目录不是有效 Git 仓库，未提交代码；正式报告实验前仍需建立可提交的版本记录。
+
+## 下一步
+
+实现 2–3 关节平面臂、可旋转矩形物体、速度目标控制及 Gymnasium 接口；
+验证接触、动作界限、yaw 包装、随机化重置与状态恢复，并保存示例轨迹。
+完成后才进行短 PPO 训练和 Gate A 评估。
+
+尚未运行 100k 预训练、专家生成、下游 B0–B4 或 Stage C。
+本次 Pusher 依赖验证不代表实验场景验收或 Gate A 通过。

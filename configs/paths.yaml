@@ -1,0 +1,5 @@
+# The experiment generates simulator data; no external dataset is required.
+data_root: /nas/users/xxxiang/data/physical_prior
+datasets: /nas/users/xxxiang/data/physical_prior/datasets
+runs: /nas/users/xxxiang/data/physical_prior/runs
+checkpoints: /nas/users/xxxiang/data/physical_prior/checkpoints

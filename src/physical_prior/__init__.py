@@ -1,0 +1,1 @@
+"""Minimal physical interaction pilot."""

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physical Prior · 场景与 State 回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f7;color:#17334e;font:15px system-ui,sans-serif}main{max-width:1250px;margin:36px auto;padding:0 24px}h1{margin:8px 0;font-size:28px}p{color:#50687c;line-height:1.7}.eyebrow{letter-spacing:3px;color:#29749b;font-size:12px;font-weight:700}.layout{display:grid;grid-template-columns:1.4fr 1fr;gap:20px}.card{background:white;border-radius:16px;padding:22px;box-shadow:0 4px 25px #1c416a0a}canvas{width:100%;height:auto;display:block}h2{font-size:17px;margin:0 0 16px}.controls{display:flex;align-items:center;gap:14px;margin:16px 0}input{flex:1;min-width:80px;accent-color:#287fa3}button,select{border:1px solid #cbd6e2;background:white;border-radius:8px;padding:8px 14px;color:#17334e;cursor:pointer}table{border-collapse:collapse;width:100%;font-size:13px}td{padding:9px 0;border-bottom:1px solid #edf1f5}td:last-child{text-align:right;font:13px ui-monospace,monospace}.tag{display:inline-block;border-radius:5px;background:#e4f6ef;color:#128160;padding:4px 8px;font-size:12px}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;background:#f3f6fa;padding:12px;border-radius:8px}summary{cursor:pointer;margin:14px 0}.legend{display:flex;flex-wrap:wrap;gap:15px;font-size:12px;color:#52697d}.dot{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:50%}.footer{font-size:12px}@media(max-width:850px){.layout{grid-template-columns:1fr}main{padding:0 12px;margin:20px auto}}
+</style>
+<main>
+<div class="eyebrow">PHYSICAL PRIOR / SCENE DIAGNOSTIC</div>
+<h1>平面推物 · 场景与 State 回放</h1>
+<p>两关节速度控制机械臂与矩形刚体。画面取自真实 MuJoCo 仿真状态的俯视投影；本次为脚本推碰演示。</p>
+<div class="layout">
+<section class="card"><h2 id="phase"></h2><canvas id="scene" width="760" height="550" aria-label="平面机械臂与矩形物体的俯视回放"></canvas>
+<div class="legend"><span><i class="dot" style="background:#2685b7"></i>机械臂（桌面上方）</span><span><i class="dot" style="background:#e35448"></i>圆形指尖</span><span><i class="dot" style="background:#f4b942"></i>物体 / yaw 箭头</span><span><i class="dot" style="background:#0aa77f"></i>接触时指尖绿圈</span></div>
+<div class="controls"><button id="play">播放</button><input id="seek" type="range" min="0" value="0" aria-label="时间轴"><select id="speed" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<div id="clock"></div></section>
+<section class="card"><h2>同步物理状态 <span class="tag" id="contact"></span></h2><table id="state"></table>
+<details open><summary>网络输入 observation（16 维）</summary><pre id="obs"></pre></details>
+<details><summary>本帧完整 JSON</summary><pre id="raw"></pre></details>
+</section></div>
+<p class="footer">世界坐标：x 向右，y 向上，yaw 逆时针为正。动作范围 [-1, 1]，映射到 ±1.5 rad/s 关节速度目标；表中动作产生当前帧。物理步长 2 ms，控制间隔 50 ms。物体质量 0.15 kg，滑动摩擦系数 0.35（仅记录，不进入 observation）。</p>
+</main>
+<script id="data" type="application/json">__REPLAY_DATA__</script>
+<script>
+const data=JSON.parse(document.getElementById('data').textContent),frames=data.frames;
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d'),slider=document.getElementById('seek');
+slider.max=frames.length-1;
+let index=0,playing=false,last=null,elapsed=0;
+const scale=990,ox=395,oy=330;
+const point=p=>[ox+p[0]*scale,oy-p[1]*scale];
+function line(a,b,color,width=1){ctx.beginPath();ctx.moveTo(...point(a));ctx.lineTo(...point(b));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke()}
+function circle(p,r,color,stroke){ctx.beginPath();ctx.arc(...point(p),r*scale,0,Math.PI*2);if(color){ctx.fillStyle=color;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke()}}
+function draw(){
+ const f=frames[index],s=f.state;ctx.clearRect(0,0,760,550);ctx.fillStyle='#f1f5f9';ctx.fillRect(0,0,760,550);
+ for(let x=-.35;x<=.35;x+=.05)line([x,-.20],[x,.30],'#dfe7ef');
+ for(let y=-.20;y<=.30;y+=.05)line([-.35,y],[.35,y],'#dfe7ef');
+ ctx.fillStyle='#63788e';ctx.font='12px system-ui';
+ for(let x=-.3;x<=.3;x+=.1){const p=point([x,-.21]);ctx.fillText(x.toFixed(1),p[0]-10,p[1])}
+ for(let y=-.1;y<=.3;y+=.1){const p=point([-.38,y]);ctx.fillText(y.toFixed(1),p[0],p[1]+4)}
+ ctx.fillText('x (m)',705,540);ctx.fillText('y (m)',15,20);
+ for(let k=1;k<=index;k++)line(frames[k-1].state.object_pose,frames[k].state.object_pose,'#c68a2f',2);
+ line(f.arm_xy[0],f.arm_xy[1],'#2563a6',22);line(f.arm_xy[1],f.arm_xy[2],'#36a3c9',18);
+ circle(f.arm_xy[0],.025,'#17334e');circle(f.arm_xy[1],.012,'#17334e');
+ const [x,y,yaw]=s.object_pose,c=Math.cos(yaw),sn=Math.sin(yaw);
+ const local=([a,b])=>[x+c*a-sn*b,y+sn*a+c*b];
+ const corners=[[-.035,-.025],[.035,-.025],[.035,.025],[-.035,.025]].map(local);
+ ctx.beginPath();ctx.moveTo(...point(corners[0]));for(const p of corners.slice(1))ctx.lineTo(...point(p));ctx.closePath();ctx.fillStyle='#f4b942';ctx.fill();ctx.strokeStyle='#9c6416';ctx.lineWidth=2;ctx.stroke();
+ line([x,y],local([.025,0]),'#77471a',3);line(local([.025,0]),local([.017,.006]),'#77471a',2);line(local([.025,0]),local([.017,-.006]),'#77471a',2);
+ circle(s.fingertip_position,.015,'#e35448','#8c2a25');if(s.contact)circle(s.fingertip_position,.021,null,'#0aa77f');
+ slider.value=index;document.getElementById('clock').textContent=`t = ${s.time_s.toFixed(2)} s / ${frames.at(-1).state.time_s.toFixed(2)} s　·　帧 ${index} / ${frames.length-1}`;
+ document.getElementById('phase').textContent=index===0?'初始状态':index<=80?'接近 → 偏心推碰':index<=120?'指尖撤离':'停止 / 物体稳定';
+ document.getElementById('contact').textContent=s.contact?'接触中':'未接触';
+ const fmt=v=>Array.isArray(v)?v.map(x=>x.toFixed(5)).join(', '):v;
+ const rows=[['关节 q (rad)',s.joint_position],['关节 dq (rad/s)',s.joint_velocity],['指尖 xy (m)',s.fingertip_position],['指尖 vxy (m/s)',s.fingertip_velocity],['物体 xy (m)',s.object_pose.slice(0,2)],['物体 yaw (rad)',s.object_pose[2].toFixed(5)],['物体 yaw (°)',(yaw*180/Math.PI).toFixed(2)],['物体 vx, vy, yaw-rate',s.object_velocity],['产生本帧的 action',f.action_previous??'—'],['控制步内是否发生接触',String(f.contact_during_step)]];
+ document.getElementById('state').innerHTML=rows.map(([k,v])=>`<tr><td>${k}</td><td>${fmt(v)}</td></tr>`).join('');
+ document.getElementById('obs').textContent=data.observation_names.map((name,i)=>`${String(i).padStart(2)}  ${name.padEnd(23)} ${f.observation[i].toFixed(5)}`).join('\n');
+ document.getElementById('raw').textContent=JSON.stringify(f,null,2);
+}
+const play=document.getElementById('play');
+play.onclick=()=>{playing=!playing;if(playing&&index===frames.length-1)index=0;elapsed=0;play.textContent=playing?'暂停':'播放';draw()};
+slider.oninput=()=>{index=Number(slider.value);elapsed=0;draw()};
+function tick(now){if(last!==null&&playing){elapsed+=(now-last)*Number(document.getElementById('speed').value);const steps=Math.floor(elapsed/50);if(steps){elapsed-=steps*50;index=Math.min(index+steps,frames.length-1);draw();if(index===frames.length-1){playing=false;play.textContent='播放'}}}last=now;requestAnimationFrame(tick)}
+draw();requestAnimationFrame(tick);
+</script></html>
