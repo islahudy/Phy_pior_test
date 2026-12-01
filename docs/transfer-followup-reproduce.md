@@ -1,5 +1,7 @@
 # Transfer follow-up reproduction
 
+**Status as of 2026-12-01:** all 18 jobs are complete (12 policy training jobs, 3 oracle jobs and 3 gradient gates). Pretrained joint adaptation averaged 71.3% task success versus 76.3% from scratch; forward-assisted reference training averaged 51.0% versus 50.3% for reference BC. Neither matched comparison supports a stable positive benefit. See the [current summary](physical-prior-summary-2026-12-01.md) for uncertainty, interfaces and limitations. Queue/dependency descriptions below record the execution protocol, not pending work.
+
 Protocol: [transfer-followup-protocol.md](transfer-followup-protocol.md). The user approved implementation and launch on 2026-11-30. The new package is outside every existing capacity-pinned source glob; existing runs are preserved.
 
 Register the durable queue once, from the project root, in the host environment with GPU-driver access:

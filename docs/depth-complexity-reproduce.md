@@ -1,5 +1,7 @@
 # 深度与物理场景复杂度：运行说明
 
+**当前状态（2026-12-01）：** 5/5 数据集和 90/90 次训练已完成，结果见[历史汇总](physical-prior-summary-2026-11-30.md)。本轮是固定 1K 数据、按最低训练误差选模的小样本拟合实验；后续采用 validation 早停、1K/8K/64K 嵌套数据和独立 test 的 270 组实验也已完成，见[最新报告](physical-prior-summary-2026-12-01.md)及[复现说明](depth-scaling-reproduce.md)。两轮选模协议不同，不能混为一谈。下述启动命令为原运行记录，复现需新的 root。
+
 [实验协议](superpowers/specs/2026-11-30-depth-complexity.md)；[实现计划](superpowers/plans/2026-11-30-depth-complexity.md)。
 
 独立实验代码在 `experiments/depth_complexity`；无需更改原始P0–P3数据或代码。

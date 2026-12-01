@@ -1,5 +1,7 @@
 # Capacity queue after P3
 
+**Status as of 2026-12-01:** all 54 formal training runs and the prescribed diagnostics are complete. Adding current state reduced validation action MSE from 0.02233 to 0.01347 at width 256 / depth 3; additional width gave limited improvement. See the [results summary](physical-prior-summary-2026-12-01.md). The P3 wait described below is historical; do not register the completed formal root again.
+
 The user authorized automatic execution after P3. The [experiment plan](inverse-capacity-plan.md) defines54runs and reconstruction/simulator metrics. The implementation lives entirely under `experiments/inverse_capacity/`; P3's pinned `src/` and `scripts/` remain unchanged.
 
 ## Register and monitor
@@ -48,4 +50,4 @@ Tests:
 .venv/bin/python -m pytest -q
 ```
 
-The implementation includes a real tiny CPU training/replay check, exact early-selection sampling audit, a complete synthetic54-run report/plot check, a successful hash-bound9-run P3 dependency check, and regressions for duplicate supervisors, partial aggregates, source additions, invalid replay and missing artifacts. Formal CUDA training remains queued behind P3.
+The implementation includes a real tiny CPU training/replay check, exact early-selection sampling audit, a complete synthetic54-run report/plot check, a successful hash-bound9-run P3 dependency check, and regressions for duplicate supervisors, partial aggregates, source additions, invalid replay and missing artifacts. Formal CUDA training subsequently completed after the P3 dependency passed.

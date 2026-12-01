@@ -1,0 +1,4 @@
+# Preserve byte-identical experiment exports, including Matplotlib path spacing
+# and CSV CRLF line endings, for comparison with the original audited artifacts.
+docs/figures/*.svg -text whitespace=-blank-at-eol
+docs/tables/*.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol

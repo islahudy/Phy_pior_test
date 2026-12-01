@@ -1,5 +1,7 @@
 # P3 reproduction and monitoring
 
+**Status as of 2026-12-01:** all 9 formal runs are complete. The subsequent 18-job matched comparison is also complete; see the [current results summary](physical-prior-summary-2026-12-01.md) and [follow-up guide](transfer-followup-reproduce.md). Commands below document the original execution. Existing formal output directories must not be relaunched or overwritten.
+
 Run from `/home/xxxiang/Project/phy_pior`. The protocol is [p3-protocol.md](p3-protocol.md). P3 is the approved three-arm independent-concat pilot, not the original shared-encoder B4/B5 experiment. All output directories are exclusive. Preserve old outputs; do not overwrite a failed/smoke run.
 
 CPU/simulator interpreter: `.venv/bin/python`; CUDA interpreter: `/data1/xxxiang/uv_envs/physical-prior-p2/bin/python`. The same P2 overlay environment is reused; package source/dependency limitations remain as documented in [p2-reproduce.md](p2-reproduce.md). GPU commands require the host's driver access outside the filesystem sandbox.

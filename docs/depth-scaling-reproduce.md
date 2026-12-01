@@ -2,6 +2,10 @@
 
 用户已选择1K/8K/64K嵌套训练规模。参见[协议](superpowers/specs/2026-11-30-depth-scaling.md)与[计划](superpowers/plans/2026-11-30-depth-scaling.md)。
 
+正式实验已于北京时间 **2026-11-30 21:51:36** 完成，5/5数据集、270/270训练及270/270最终test全部完成。结果分析见[2026-12-01综合报告](physical-prior-summary-2026-12-01.md)，逐组数值见[CSV快照](tables/depth_scaling_20261201.csv)。下述正式root已存在，不能再次注册；复现实验须指定新的输出root。
+
+用于汇报的[离线 HTML 报告](depth-scaling-report.html)已内嵌五场景回放、网络字段定义、270组结果和图表。可直接用浏览器打开，支持打印／保存PDF、CSV和当前曲线SVG下载。只需分发这个HTML文件，无需附带`runs/`或运行服务器。
+
 新包 `experiments/depth_scaling` 复用冻结的物理环境和MLP，不修改原小数据实验。
 每场景新采集65,536训练、4,096validation、8,192test窗口；五组共389,120个独立窗口。
 数据按每1,024窗口分片，训练前缀严格嵌套且接触配额相同。三档共用前1K的归一化统计量，NMSE分母不随N改变。
@@ -45,6 +49,18 @@ smoke仅S0、8/16/32样本、两种深度、一个seed、2次更新、CPU，共6
 
 三seed误差带仅表示固定数据上的训练波动。更大N的实际训练量不同，报告会保留更新数、曝光和耗时，不宣称等计算预算。
 S4的物体仍主要是桌面运动；增加样本数不等同于新增空间抬升、翻转或跨任务覆盖。
+
+## 重新构建汇报 HTML
+
+在正式运行产物仍存在、冻结源码未变的工作区执行：
+
+```sh
+.venv/bin/python tools/build_depth_scaling_report.py
+```
+
+构建器读取正式结果和每场景第一个训练分片，选择接触层位移中位数窗口（S3为双物体层），恢复实际MuJoCo快照并核对全部11帧和端点变化。页面展示真实几何的三维投影，回放的是记录动作，不是模型预测或新策略评估。它不修改冻结实验源码，也不重新训练。
+
+模板位于`tools/depth_scaling_report.html`；输出为`docs/depth-scaling-report.html`。可用`--root`和`--output`指定输入／输出；输入必须是完整正式实验。构建审计和浏览器验证产物位于`runs/physical_v2/depth_scaling_report/`。
 
 ## 本次实施与启动记录
 
